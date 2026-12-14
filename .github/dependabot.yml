@@ -10,6 +10,13 @@ updates:
     labels:
       - 'dependencies'
       - 'npm'
+    ignore:
+      # ESM only, and they need Node.js 22: the CLI is CommonJS and
+      # declares Node.js 18
+      - dependency-name: 'chalk'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'inquirer'
+        update-types: ['version-update:semver-major']
     groups:
       # one pull request for the minor and patch updates of the toolchain
       toolchain:
