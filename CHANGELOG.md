@@ -26,6 +26,8 @@ release on npm is 1.3.1 (2017-01-22). Everything below comes after it.
   repository needs Node.js 20.19 or newer.
 - ESLint 10 with a flat config and `npm run lint`; workflows on GitHub
   Actions for the tests and for the release on a tag `v*`; Dependabot.
+- `overrides` in `package.json` install glob 15 and minimatch 11 for mocha,
+  which asks for the versions that have advisories of December 2026
 - A `files` whitelist: the package contains `bin/`, `lib/`, `templates/`
   and this file.
 - The tests are part of the repository (`.gitignore` used to leave `test/`
