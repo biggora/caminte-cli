@@ -63,6 +63,16 @@ describe('Validator regressions', function () {
       });
     });
 
+    it('accepts the default destination ./ on every platform', function () {
+      // path.normalize('./') is an empty string on Linux and macOS; the
+      // whitelist used to refuse it, so the CLI could not start there
+      // without an explicit --destination-path
+      ['./', './models/', './routes/'].forEach(function (p) {
+        var result = validator.validateFilePath(p);
+        assert.strictEqual(result.valid, true, 'should accept: ' + p + ' (' + result.error + ')');
+      });
+    });
+
     it('rejects paths with characters outside the whitelist', function () {
       ['models/x*y', 'test?x', 'a|b', 'models/<x>', 'path=with=equals'].forEach(function (p) {
         var result = validator.validateFilePath(p);
