@@ -28,17 +28,28 @@ module.exports.init = function (app) {
          app.models = {};
       }
 
-      var count = modelList.length;
+      // Collect model files (.js, .ts and .mjs are all supported)
+      var modelFiles = [];
       for(var m = 0; m < modelList.length; m++) {
           var modelFile = modelList[m];
-          if (/Model\.js$/i.test(modelFile)) {
-             var modelName = modelFile.replace(/\.js$/i, '');
-             app.models[modelName] = require(modelDir + '/' + modelName)(schema);
-             if(--count === 0) {
-                exports.relations();
-             }
+          if (/Model\.(js|ts|mjs)$/i.test(modelFile)) {
+             modelFiles.push(modelFile);
           }
       }
+
+      for(var f = 0; f < modelFiles.length; f++) {
+          var modelFile = modelFiles[f];
+          var modelExports = require(modelDir + '/' + modelFile);
+          // CommonJS models export the define function directly,
+          // ESM/TypeScript models export it as `default`
+          var defineModel = (typeof modelExports === 'function') ? modelExports
+              : (modelExports && typeof modelExports.default === 'function' ? modelExports.default : null);
+          if (defineModel) {
+             var modelName = modelFile.replace(/Model\.(js|ts|mjs)$/i, '');
+             app.models[modelName] = defineModel(schema);
+          }
+      }
+      exports.relations();
 
       if ('function' === typeof schema.autoupdate) {
           if (process.env.AUTOUPDATE) {

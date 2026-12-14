@@ -1,5 +1,5 @@
-[![Dependency Status](https://gemnasium.com/biggora/caminte-cli.png)](https://gemnasium.com/biggora/caminte-cli)
-[![NPM version](https://badge.fury.io/js/caminte-cli.png)](http://badge.fury.io/js/caminte-cli)
+[![CI](https://github.com/biggora/caminte-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/biggora/caminte-cli/actions/workflows/ci.yml)
+[![NPM version](https://badge.fury.io/js/caminte-cli.svg)](https://badge.fury.io/js/caminte-cli)
 ## CaminteJS CLI
 
   Command line interface for [CaminteJS](https://github.com/biggora/caminte) Cross-db ORM
@@ -17,15 +17,22 @@
     -h, --help                                output usage information
     -V, --version                             output the version number
     -i, --init                                create structure and config
+    -I, --interactive                         launch interactive mode
     -a, --adapter [name]                      database adapter (mysql|redis|etc...)
     -m, --model <modelname> [fields]          create data model
     -r, --route <routename>                   create data routes
-    -c, --crud  <crudname>  [fields]          create model and route
+    -c, --crud  <crudname> [fields]           create model and route
     -d, --dump  <dumpfile>                    parse sql dump file
     -t, --tests                               add tests
     -f, --force                               force on non-empty directory
-    -p, --destination-path <destinationPath>  change destination path
+    -n, --dry-run                              preview changes without writing files
+    -p, --destination-path <destinationPath>  where models and routes are created
     -w, --swagger                             generate swagger.json
+    --typescript                              generate TypeScript models (.ts)
+    --esm                                     generate ES6 module syntax
+    --json-schema                             generate JSON Schema for models
+
+Node.js 18 or newer is needed.
 
 ### Usage with Express
 

@@ -6,7 +6,7 @@
     "license": "MIT",
     "repository": {
         "type": "git",
-        "url": "git://github.com/biggora/caminte-cli"
+        "url": "git+https://github.com/biggora/caminte-cli.git"
     },
     "bugs": {
         "url": "https://github.com/biggora/caminte-cli/issues"
@@ -48,16 +48,34 @@
         "caminte": "./bin/caminte",
         "cjs": "./bin/caminte"
     },
+    "files": [
+        "bin/",
+        "lib/",
+        "templates/",
+        "CHANGELOG.md"
+    ],
     "engines": {
-        "node": ">=0.10",
-        "npm": ">=1.5"
+        "node": ">=18.0.0"
     },
     "dependencies": {
-        "caminte": "^0.2.13",
-        "commander": "^2.9.0",
-        "mkdirp": "^0.5.1",
-        "async": "^2.0.1",
-        "underscore": "^1.8.3"
+        "async": "^3.2.5",
+        "caminte": "^0.4.1",
+        "chalk": "^4.1.2",
+        "commander": "^12.1.0",
+        "inquirer": "^8.2.7",
+        "underscore": "^1.13.6"
     },
-    "devDependencies": {}
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "eslint": "^10.17.0",
+        "globals": "^17.15.0",
+        "mocha": "^12.0.3"
+    },
+    "scripts": {
+        "lint": "eslint lib bin/caminte test",
+        "test": "mocha test/*.test.js test/security/*.test.js --timeout 5000 --exit",
+        "test:parser": "mocha test/sqlparser.test.js --timeout 5000 --exit",
+        "test:security": "mocha test/security/*.test.js --timeout 5000 --exit",
+        "test:inflection": "mocha test/inflection.test.js --timeout 5000 --exit"
+    }
 }

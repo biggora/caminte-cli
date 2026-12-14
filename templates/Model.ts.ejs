@@ -1,0 +1,32 @@
+/**
+ *  <%- modelName %> schema
+ *
+ *  Created by create caminte-cli script
+ *  App based on CaminteJS
+ *  CaminteJS homepage http://www.camintejs.com
+ */
+import { Schema, AbstractClass } from 'caminte';
+
+/**
+ *  <%- modelName %> properties interface
+ */
+export interface I<%- modelName %> {
+  id?: number;
+<%- tsFields %>
+}
+
+/**
+ *  Define <%- modelName %> Model
+ */
+export default function define<%- modelName %>(schema: Schema): typeof AbstractClass {
+  const <%- modelName %> = schema.define('<%- tableName %>', {
+<%- fields %>
+  }, {
+<%- pkeys %>
+<%- indexes %>
+  });
+
+  // additional methods and validation here
+
+  return <%- modelName %>;
+}

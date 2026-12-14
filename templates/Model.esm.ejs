@@ -1,0 +1,25 @@
+/**
+ *  <%- modelName %> schema
+ *
+ *  Created by create caminte-cli script
+ *  App based on CaminteJS
+ *  CaminteJS homepage http://www.camintejs.com
+ */
+
+/**
+ *  Define <%- modelName %> Model
+ *  @param {Object} schema
+ *  @return {Object}
+ */
+export default function define<%- modelName %>(schema) {
+  const <%- modelName %> = schema.define('<%- tableName %>', {
+<%- fields %>
+  }, {
+<%- pkeys %>
+<%- indexes %>
+  });
+
+  // additional methods and validation here
+
+  return <%- modelName %>;
+}

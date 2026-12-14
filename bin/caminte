@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 
-var program = require('commander');
-var readline = require('readline');
-var mkdirp = require('mkdirp');
-var async = require('async');
-var _ = require('underscore');
-var os = require('os');
-var fs = require('fs');
-var path = require('path');
+const { program } = require('commander');
+const readline = require('readline');
+const async = require('async');
+const _ = require('underscore');
+const os = require('os');
+const fs = require('fs');
+const path = require('path');
+const inquirer = require('inquirer');
+const chalk = require('chalk');
 var child = require('child_process');
 var exec = child.exec;
 var swagger = require('../lib/swagger');
 var sqlparser = require('../lib/sqlparser');
 var inflection = require('../lib/inflection');
+var validator = require('../lib/validator');
 var pkg = require('../package.json');
 var version = pkg.version;
 
@@ -26,6 +28,7 @@ program
     .version(version)
     .usage('[options] [name] [fields]')
     .option('-i, --init', 'create structure and config')
+    .option('-I, --interactive', 'launch interactive mode')
     .option('-a, --adapter [name]', 'database adapter (mysql|redis|etc...)', 'sqlite3')
     .option('-m, --model <modelname>', 'create data model')
     .option('-r, --route <routename>', 'create data routes')
@@ -34,23 +37,60 @@ program
     .option('-t, --tests', 'add tests')
     .option('-w, --swagger', 'generate swagger.json')
     .option('-f, --force', 'force on non-empty directory')
+    .option('-n, --dry-run', 'preview changes without writing files')
+    .option('--typescript', 'generate TypeScript models (.ts)')
+    .option('--esm', 'generate ES6 module syntax')
+    .option('--json-schema', 'generate JSON Schema for models')
     .option('-p, --destination-path <destinationPath>', 'destination path where models and routes will be created', './')
     .parse(process.argv);
 
+// Commander v12: access options via opts()
+var opts = program.opts();
+
 // Path
-var destination_path = program.destinationPath;
+var destination_path = opts.destinationPath || './';
 // Add trailing slash if not present
 destination_path = destination_path + (destination_path.slice(-1) !== '/' ? '/' : '');
+// Project root (never mutated by actions appending models/routes segments);
+// used as the write guard baseline.
+var destination_root = destination_path;
+
+// Validate the destination path before any action runs (prevents writing
+// outside of the project directory, absolute paths, traversal, etc.)
+var destValidation = validator.validateFilePath(destination_path);
+if (!destValidation.valid) {
+    abort('Invalid destination path: ' + destValidation.error,
+        'Use a relative path with --destination-path, e.g. --destination-path ./');
+}
 
 // end-of-line code
 var eol = os.EOL;
 
 // adapter
-if (!program.adapter) {
-    program.adapter = 'sqlite3';
+if (!opts.adapter) {
+    opts.adapter = 'sqlite3';
 }
 
-if (!program.init && !program.model
+// Bind opts to program for backward compat in functions
+program.adapter = opts.adapter;
+program.init = opts.init;
+program.interactive = opts.interactive;
+program.model = opts.model;
+program.route = opts.route;
+program.crud = opts.crud;
+program.dump = opts.dump;
+program.tests = opts.tests;
+program.swagger = opts.swagger;
+program.force = opts.force;
+program.dryRun = opts.dryRun;
+program.typescript = opts.typescript;
+program.esm = opts.esm;
+program.jsonSchema = opts.jsonSchema;
+
+// Interactive mode
+if (program.interactive) {
+    runInteractiveMode();
+} else if (!program.init && !program.model
     && !program.route && !program.crud
     && !program.dump && !program.swagger) {
     program.help();
@@ -58,43 +98,82 @@ if (!program.init && !program.model
 
 var ctr = fs.readFileSync(__dirname + '/../templates/controller.ejs', 'utf-8');
 var mdl = fs.readFileSync(__dirname + '/../templates/Model.ejs', 'utf-8');
+var mdlTs = fs.readFileSync(__dirname + '/../templates/Model.ts.ejs', 'utf-8');
+var mdlEsm = fs.readFileSync(__dirname + '/../templates/Model.esm.ejs', 'utf-8');
 var ctrTemplate = _.template(ctr);
 var modelTemplate = _.template(mdl);
+var modelTsTemplate = _.template(mdlTs);
+var modelEsmTemplate = _.template(mdlEsm);
 
 if (program.init) {
     checkIsProject(destination_path);
     createApplication(destination_path);
 } else if (program.dump) {
     try {
+        processDump(destination_path, program.dump);
+    } catch (err) {
+        abort('SQL dump processing failed for \'' + program.dump + '\': ' + err.message,
+            'Ensure the file path is correct and the file is a valid SQL dump.');
+    }
 
-        process.on('exit', function () {
-            console.log('   ');
-            console.log('   ');
-            console.log('   Add the following strings');
-            console.log('   to your app.js:');
-            console.log('   ');
-            console.log('   var models = require(\'./models\');');
-            console.log('   models.init(app);');
-            console.log('   ');
-            console.log('   and add routes as example:');
-            console.log('   ');
-            console.log('   var users = require(\'./routes/users\');');
-            console.log('   app.use(\'/users\', users);');
-            console.log('   ');
+} else if (program.model) {
+    program.model = inflection.singularize(program.model.toLowerCase());
+    destination_path += 'models';
+    createModel(destination_path, program.model);
+} else if (program.route) {
+    program.route = inflection.pluralize(program.route.toLowerCase());
+    destination_path += 'routes';
+    createRoute(destination_path);
+} else if (program.crud) {
+    program.crud = inflection.pluralize(program.crud.toLowerCase());
+    createRoute(destination_path + 'routes', function (modelName) {
+        program.model = modelName;
+        createModel(destination_path + 'models', modelName, function () {
+            // end
         });
+    });
+} else if (program.swagger) {
+    try {
+        swagger.createSwagger(destination_path, { dryRun: program.dryRun });
+    } catch (err) {
+        abort(err.message, 'Create models first, e.g. caminte -m <modelname>.');
+    }
+}
 
-        var pathToModels = destination_path + 'models';
-        var dump = fs.readFileSync(program.dump, 'utf-8');
-        var dbType = sqlparser.checkdb(dump);
-        var sqlData = sqlparser.parse(dump, dbType);
+/**
+ * Parse a SQL dump file and generate models, routes and (optional) tests.
+ * Shared by the CLI `--dump` action and the interactive `dump` action.
+ * @param {String} dstpath - destination path (project root)
+ * @param {String} dumpFile - path to the SQL dump file
+ */
+function processDump(dstpath, dumpFile) {
 
-        if (sqlData.length) {
+    var pathValidation = validator.validateFilePath(dstpath);
+    if (!pathValidation.valid) {
+        abort('Invalid destination path: ' + pathValidation.error);
+    }
+
+    var pathToModels = dstpath + 'models';
+    var dump = fs.readFileSync(dumpFile, 'utf-8');
+    var dbType = sqlparser.checkdb(dump);
+    var sqlData = sqlparser.parse(dump, dbType);
+
+    if (sqlData.length) {
+        // Write files only after the target directory exists (mkdir is async)
+        mkdir(pathToModels, function () {
             sqlData.forEach(function (model) {
+                // Model names come from the dump file content: validate before
+                // they reach file paths or generated JavaScript.
+                var nameValidation = validator.validateModelName(model.modelName);
+                if (!nameValidation.valid) {
+                    abort('Invalid model name \'' + model.modelName + '\' (from table \'' + model.tableName + '\'): ' + nameValidation.error);
+                }
                 sqlparser.renderFields(model.fields, function (fields) {
                     var pkeys = model.pkeys.length ? '         primaryKeys: [\'' + model.pkeys.join('\',\'') + '\']' : '';
                     var indexes = '';
                     if (model.indexes.length) {
-                        var fidx = [], indexes = '         indexes: {\n';
+                        var fidx = [];
+                        indexes = '         indexes: {\n';
                         model.indexes.forEach(function (index) {
                             fidx.push('            \'' + index.name + '\': {\n'
                                 + '                columns: \'' + index.columns + '\'\n'
@@ -104,47 +183,49 @@ if (program.init) {
                         indexes += '\n         }';
                     }
                     pkeys = indexes !== '' ? pkeys + ',' : pkeys;
+                    // Field names also come from file content: validate them too
+                    fields.forEach(function (renderedField, idx) {
+                        var fieldValidation = validator.validateFieldName(model.fields[idx].name);
+                        if (!fieldValidation.valid) {
+                            abort('Invalid field name \'' + model.fields[idx].name + '\' in table \'' + model.tableName + '\': ' + fieldValidation.error);
+                        }
+                    });
                     var modelFile = path.normalize(pathToModels + '/' + model.modelName + '.js');
                     var modelFileData = modelTemplate({
-                        modelName: model.modelName,
+                        modelName: validator.sanitizeForTemplate(model.modelName),
                         fields: fields.join(',\n'),
                         pkeys: pkeys,
                         indexes: indexes,
-                        tableName: model.tableName
+                        tableName: validator.sanitizeForTemplate(model.tableName)
                     });
                     modelFileData = _.unescape(modelFileData);
                     write(modelFile, modelFileData);
-                    createCtrAt(destination_path + 'routes', model.modelName, model.modelName);
+                    createCtrAt(dstpath + 'routes', model.modelName, model.modelName);
                     if (program.tests) {
-                        createUnitTestAt(destination_path + 'test', model.modelName);
-                        createModelTestAt(destination_path + 'test', model.modelName);
-                        createRoutesTestAt(destination_path + 'test', model.modelName);
+                        createUnitTestAt(dstpath + 'test', model.modelName);
+                        createModelTestAt(dstpath + 'test', model.modelName);
+                        createRoutesTestAt(dstpath + 'test', model.modelName);
                     }
                 });
             });
-        }
-    } catch (err) {
-        abort('   aborting, dump file not found');
+        });
     }
 
-} else if (program.model) {
-    program.model = program.model.toLowerCase().singularize();
-    destination_path += 'models';
-    createModel(destination_path, program.model);
-} else if (program.route) {
-    program.route = program.route.toLowerCase().pluralize();
-    destination_path += 'routes';
-    createRoute(destination_path);
-} else if (program.crud) {
-    program.crud = program.crud.toLowerCase().pluralize();
-    createRoute(destination_path + 'routes', function (modelName) {
-        program.model = modelName;
-        createModel(destination_path + 'models', modelName, function () {
-            // end
-        });
+    process.on('exit', function () {
+        console.log('   ');
+        console.log('   ');
+        console.log('   Add the following strings');
+        console.log('   to your app.js:');
+        console.log('   ');
+        console.log('   var models = require(\'./models\');');
+        console.log('   models.init(app);');
+        console.log('   ');
+        console.log('   and add routes as example:');
+        console.log('   ');
+        console.log('   var users = require(\'./routes/users\');');
+        console.log('   app.use(\'/users\', users);');
+        console.log('   ');
     });
-} else if (program.swagger) {
-    swagger.createSwagger(destination_path);
 }
 
 // Create structure
@@ -166,14 +247,27 @@ function createApplication(dstpath) {
 
 // Generate Model
 function createModel(root, modelName, cb) {
-    var modelName = (modelName || program.model || program.crud).toLowerCase().singularize().capitalize();
+    modelName = inflection.capitalize(inflection.singularize((modelName || program.model || program.crud).toLowerCase()));
+
+    // Validate model name
+    var validation = validator.validateModelName(modelName);
+    if (!validation.valid) {
+        abort('Invalid model name: ' + validation.error);
+    }
+
+    // Validate destination path
+    var pathValidation = validator.validateFilePath(root);
+    if (!pathValidation.valid) {
+        abort('Invalid destination path: ' + pathValidation.error);
+    }
+
     var pathToModel = path.resolve(root + '/' + modelName + 'Model.js');
     existsFile(pathToModel, function (empty) {
         if (!empty || program.force) {
             createModelAt(root, modelName);
             if (program.tests) {
-                createUnitTestAt('./test', modelName);
-                createModelTestAt('./test', modelName);
+                createUnitTestAt(projectRootOf(root) + 'test', modelName);
+                createModelTestAt(projectRootOf(root) + 'test', modelName);
             }
             return cb && cb();
         } else {
@@ -181,8 +275,8 @@ function createModel(root, modelName, cb) {
                 if (ok) {
                     createModelAt(root, modelName);
                     if (program.tests) {
-                        createUnitTestAt('./test', modelName);
-                        createModelTestAt('./test', modelName);
+                        createUnitTestAt(projectRootOf(root) + 'test', modelName);
+                        createModelTestAt(projectRootOf(root) + 'test', modelName);
                     }
                     return cb && cb();
                 } else {
@@ -195,14 +289,33 @@ function createModel(root, modelName, cb) {
 
 // Generate Route
 function createRoute(root, cb) {
-    var ctrName = (program.route || program.crud).toLowerCase().pluralize();
-    var modelName = ctrName.singularize().camelize();
+    var ctrName = inflection.pluralize((program.route || program.crud).toLowerCase());
+    var modelName = inflection.camelize(inflection.singularize(ctrName));
+
+    // Validate the route (controller) name: it feeds the output path and templates
+    var ctrValidation = validator.validateModelName(ctrName);
+    if (!ctrValidation.valid) {
+        abort('Invalid route name: ' + ctrValidation.error);
+    }
+
+    // Validate model name
+    var validation = validator.validateModelName(modelName);
+    if (!validation.valid) {
+        abort('Invalid model name: ' + validation.error);
+    }
+
+    // Validate destination path
+    var pathValidation = validator.validateFilePath(root);
+    if (!pathValidation.valid) {
+        abort('Invalid destination path: ' + pathValidation.error);
+    }
+
     var pathToCtr = path.resolve(root + '/' + ctrName + '.js');
     existsFile(pathToCtr, function (empty) {
         if (!empty || program.force) {
             createCtrAt(root, ctrName, modelName);
             if (program.tests) {
-                createRoutesTestAt('./test', ctrName, modelName);
+                createRoutesTestAt(projectRootOf(root) + 'test', ctrName, modelName);
             }
             return cb && cb(modelName);
         } else {
@@ -210,7 +323,7 @@ function createRoute(root, cb) {
                 if (ok) {
                     createCtrAt(root, ctrName, modelName);
                     if (program.tests) {
-                        createRoutesTestAt('./test', ctrName, modelName);
+                        createRoutesTestAt(projectRootOf(root) + 'test', ctrName, modelName);
                     }
                     return cb && cb(modelName);
                 } else {
@@ -228,17 +341,49 @@ function createRoute(root, cb) {
  * @param {String} modelName
  */
 function createModelAt(pathToModels, modelName) {
-    mkdir(pathToModels);
-    var modelFile = path.normalize(pathToModels + '/' + modelName + 'Model.js');
-    var fields = parseFields(modelName);
-    var modelFileData = modelTemplate({
-        modelName: modelName,
-        fields: fields.join(',\n'),
-        pkeys: '',
-        indexes: '',
-        tableName: modelName.toLowerCase()
+    // Validate model name
+    var validation = validator.validateModelName(modelName);
+    if (!validation.valid) {
+        abort('Invalid model name: ' + validation.error);
+    }
+
+    // Write files only after the target directory exists (mkdir is async)
+    mkdir(pathToModels, function () {
+        var fields = parseFields(modelName);
+        var templateData = {
+            modelName: validator.sanitizeForTemplate(modelName),
+            fields: fields.join(',\n'),
+            pkeys: '',
+            indexes: '',
+            tableName: validator.sanitizeForTemplate(modelName.toLowerCase())
+        };
+
+        if (program.typescript) {
+            // Generate TypeScript model
+            var tsFields = parseTsFields(modelName);
+            templateData.tsFields = tsFields.join('\n');
+            var tsFile = path.normalize(pathToModels + '/' + modelName + 'Model.ts');
+            var tsData = modelTsTemplate(templateData);
+            write(tsFile, tsData);
+        } else if (program.esm) {
+            // Generate ES6 module model
+            var esmFile = path.normalize(pathToModels + '/' + modelName + 'Model.mjs');
+            var esmData = modelEsmTemplate(templateData);
+            write(esmFile, esmData);
+        } else {
+            // Generate standard CommonJS model
+            var modelFile = path.normalize(pathToModels + '/' + modelName + 'Model.js');
+            var modelFileData = modelTemplate(templateData);
+            write(modelFile, modelFileData);
+        }
+
+        // Generate JSON Schema if requested
+        if (program.jsonSchema) {
+            var jsonSchemaFile = path.normalize(pathToModels + '/' + modelName + '.schema.json');
+            var jsonSchema = generateJsonSchema(modelName);
+            write(jsonSchemaFile, JSON.stringify(jsonSchema, null, 2));
+        }
     });
-    write(modelFile, modelFileData);
 }
 
 /**
@@ -248,88 +393,237 @@ function createModelAt(pathToModels, modelName) {
  * @param {String} ctrName
  */
 function createCtrAt(pathToCtr, ctrName, modelName) {
-    mkdir(pathToCtr);
-    var regexp = '^\\d+$', ctrFile = path.normalize(pathToCtr + '/' + ctrName + '.js');
-    var pkgProject = loadPackageJson(path.normalize(pathToCtr + '/../'));
-    if ((pkgProject.caminte || {}).adapter) {
-        switch (pkgProject.caminte.adapter) {
-            case 'mongodb':
-            case 'mongoose':
-                regexp = '^[A-Za-z0-9]+$';
-                break;
+    // Write the controller only after the target directory exists (mkdir is async)
+    mkdir(pathToCtr, function () {
+        var regexp = '^\\d+$', ctrFile = path.normalize(pathToCtr + '/' + ctrName + '.js');
+        var pkgProject = loadPackageJson(path.normalize(pathToCtr + '/../'));
+        if ((pkgProject.caminte || {}).adapter) {
+            switch (pkgProject.caminte.adapter) {
+                case 'mongodb':
+                case 'mongoose':
+                    regexp = '^[A-Za-z0-9]+$';
+                    break;
 
+            }
         }
-    }
-    var ctrFileData = ctrTemplate({
-        controllerName: ctrName,
-        modelName: modelName,
-        itemName: ctrName.toLowerCase().singularize(),
-        itemsName: ctrName.toLowerCase().pluralize(),
-        regexp: regexp
+        var ctrFileData = ctrTemplate({
+            controllerName: validator.sanitizeForTemplate(ctrName),
+            modelName: validator.sanitizeForTemplate(modelName),
+            itemName: validator.sanitizeForTemplate(inflection.singularize(ctrName.toLowerCase())),
+            itemsName: validator.sanitizeForTemplate(inflection.pluralize(ctrName.toLowerCase())),
+            regexp: regexp
+        });
+        write(ctrFile, ctrFileData);
     });
-    write(ctrFile, ctrFileData);
 }
 
-// parse Fields
+// parse Fields - uses Commander's program.args (remaining non-option arguments)
 function parseFields(modelName) {
-    var fields = [], model = (program.model || program.crud);
-    for (var i in process.argv) {
-        if (i > 3) {
-            var fpret = process.argv[i];
-            if (/^[-]+/.test(fpret)) {
-                continue;
-            }
-            if (model === fpret || modelName === fpret) {
-                continue;
-            }
-            var fdata = fpret.split(':');
-            var field = '';
-            if (fdata[1]) {
-                var type = 'type : String';
-                switch ((fdata[1]).toLowerCase()) {
-                    case 'int':
-                    case 'integer':
-                    case 'number':
-                        type = 'type : schema.Number';
-                        break;
-                    case 'double':
-                    case 'real':
-                        type = 'type : schema.Real';
-                        break;
-                    case 'bool':
-                    case 'boolean':
-                    case 'tiny':
-                    case 'tinyint':
-                        type = 'type : schema.Boolean';
-                        break;
-                    case 'str':
-                    case 'string':
-                        type = 'type : schema.String';
-                        break;
-                    case 'text':
-                        type = 'type : schema.Text';
-                        break;
-                    case 'json':
-                        type = 'type : schema.Json';
-                        break;
-                    case 'date':
-                        type = 'type : schema.Date';
-                        break;
-                    default:
-                        type = 'type : schema.String';
-                }
-                field += type;
-            } else {
-                field += 'type : schema.String';
-            }
-            if (fdata[2]) {
-                field += ", default : " + fdata[2];
-            }
-            fields.push('           ' + fdata[0] + ' : { ' + field + ' }');
+    var fields = [];
+    var args = program.args || [];
+    for (var i = 0; i < args.length; i++) {
+        var fpret = args[i];
+        // Skip the model name itself
+        if (fpret === modelName || fpret === (program.model || program.crud)) {
+            continue;
         }
+        var fdata = fpret.split(':');
+
+        // Validate field name
+        var fieldValidation = validator.validateFieldName(fdata[0]);
+        if (!fieldValidation.valid) {
+            abort('Invalid field name: ' + fieldValidation.error);
+        }
+
+        var field = '';
+        if (fdata[1]) {
+            var type;
+            switch ((fdata[1]).toLowerCase()) {
+                case 'int':
+                case 'integer':
+                case 'number':
+                    type = 'type : schema.Number';
+                    break;
+                case 'double':
+                case 'real':
+                    type = 'type : schema.Real';
+                    break;
+                case 'bool':
+                case 'boolean':
+                case 'tiny':
+                case 'tinyint':
+                    type = 'type : schema.Boolean';
+                    break;
+                case 'str':
+                case 'string':
+                    type = 'type : schema.String';
+                    break;
+                case 'text':
+                    type = 'type : schema.Text';
+                    break;
+                case 'json':
+                    type = 'type : schema.Json';
+                    break;
+                case 'date':
+                    type = 'type : schema.Date';
+                    break;
+                default:
+                    type = 'type : schema.String';
+            }
+            field += type;
+        } else {
+            field += 'type : schema.String';
+        }
+        if (fdata[2]) {
+            // Validate default value is safe
+            var defaultVal = fdata[2];
+            // Only allow numeric, boolean, or simple string defaults
+            if (!/^[a-zA-Z0-9._-]*$/.test(defaultVal)) {
+                abort('Invalid default value: ' + defaultVal + '. Only alphanumeric values allowed.');
+            }
+            field += ", default : " + defaultVal;
+        }
+        fields.push('           ' + fdata[0] + ' : { ' + field + ' }');
     }
     return fields;
 }
+
+// Map CLI type names to TypeScript types
+var tsTypeMap = {
+    'int': 'number', 'integer': 'number', 'number': 'number',
+    'double': 'number', 'real': 'number',
+    'bool': 'boolean', 'boolean': 'boolean', 'tiny': 'boolean', 'tinyint': 'boolean',
+    'str': 'string', 'string': 'string', 'text': 'string',
+    'json': 'Record<string, unknown>', 'date': 'Date'
+};
+
+// Map CLI type names to JSON Schema types
+var jsonSchemaTypeMap = {
+    'int': { type: 'integer' }, 'integer': { type: 'integer' }, 'number': { type: 'number' },
+    'double': { type: 'number' }, 'real': { type: 'number' },
+    'bool': { type: 'boolean' }, 'boolean': { type: 'boolean' }, 'tiny': { type: 'boolean' }, 'tinyint': { type: 'boolean' },
+    'str': { type: 'string' }, 'string': { type: 'string' }, 'text': { type: 'string' },
+    'json': { type: 'object' }, 'date': { type: 'string', format: 'date-time' }
+};
+
+/**
+ * Parse fields into TypeScript interface properties.
+ * @param {String} modelName
+ * @returns {Array<String>}
+ */
+function parseTsFields(modelName) {
+    var tsFields = [];
+    var args = program.args || [];
+    for (var i = 0; i < args.length; i++) {
+        var fpret = args[i];
+        if (fpret === modelName || fpret === (program.model || program.crud)) {continue;}
+        var fdata = fpret.split(':');
+        var fieldName = fdata[0];
+
+        // Validate field names the same way as CommonJS models
+        var fieldValidation = validator.validateFieldName(fieldName);
+        if (!fieldValidation.valid) {
+            abort('Invalid field name: ' + fieldValidation.error);
+        }
+
+        var tsType = tsTypeMap[(fdata[1] || 'string').toLowerCase()] || 'string';
+        tsFields.push('  ' + fieldName + '?: ' + tsType + ';');
+    }
+    return tsFields;
+}
+
+/**
+ * Convert a CLI default value string into a typed JSON value based on the
+ * field type (e.g. `active:boolean:1` becomes `true`, not `"1"`).
+ * @param {String} typeName
+ * @param {String} rawValue
+ * @returns {*}
+ */
+function convertCliDefault(typeName, rawValue) {
+    switch (typeName) {
+        case 'int':
+        case 'integer': {
+            var intVal = parseInt(rawValue, 10);
+            return isNaN(intVal) ? rawValue : intVal;
+        }
+        case 'number': {
+            var numVal = Number(rawValue);
+            return isNaN(numVal) ? rawValue : numVal;
+        }
+        case 'double':
+        case 'real': {
+            var realVal = parseFloat(rawValue);
+            return isNaN(realVal) ? rawValue : realVal;
+        }
+        case 'bool':
+        case 'boolean':
+        case 'tiny':
+        case 'tinyint':
+            return rawValue === 'true' || rawValue === '1';
+        case 'json':
+            try {
+                return JSON.parse(rawValue);
+            } catch (e) {
+                return rawValue;
+            }
+        default:
+            // string, text, date (kept as string, schema format: date-time)
+            return rawValue;
+    }
+}
+
+/**
+ * Generate a JSON Schema for the model.
+ * @param {String} modelName
+ * @returns {Object}
+ */
+function generateJsonSchema(modelName) {
+    var properties = {
+        id: { type: 'integer', description: 'Primary key' }
+    };
+    var required = [];
+    var args = program.args || [];
+
+    for (var i = 0; i < args.length; i++) {
+        var fpret = args[i];
+        if (fpret === modelName || fpret === (program.model || program.crud)) {continue;}
+        var fdata = fpret.split(':');
+        var fieldName = fdata[0];
+
+        // Validate field name
+        var fieldValidation = validator.validateFieldName(fieldName);
+        if (!fieldValidation.valid) {
+            abort('Invalid field name: ' + fieldValidation.error);
+        }
+
+        var typeName = (fdata[1] || 'string').toLowerCase();
+        var schemaProp = Object.assign({}, jsonSchemaTypeMap[typeName] || { type: 'string' });
+        var hasDefault = !!fdata[2];
+        var nullable = (fdata[3] || '').toLowerCase() === 'nullable';
+        if (hasDefault) {
+            schemaProp.default = convertCliDefault(typeName, fdata[2]);
+        }
+        if (nullable) {
+            schemaProp.type = [schemaProp.type, 'null'];
+        }
+        properties[fieldName] = schemaProp;
+        // Only non-nullable fields without a default value are required
+        if (!hasDefault && !nullable) {
+            required.push(fieldName);
+        }
+    }
+
+    return {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        $id: modelName.toLowerCase() + '.schema.json',
+        title: modelName,
+        description: modelName + ' model schema',
+        type: 'object',
+        properties: properties,
+        required: required
+    };
+}
+
 /**
  * Create Unit test at the given `name`.
  *
@@ -349,17 +643,17 @@ function createUnitTestAt(pathToTest, testName) {
             mkdir(pathToTest + '/unit', cb);
         }
     ], function () {
-        var modelName = testName.singularize().capitalize();
-        var itemName = modelName.toLowerCase().singularize();
-        var itemsName = itemName.pluralize();
+        var modelName = inflection.capitalize(inflection.singularize(testName));
+        var itemName = inflection.singularize(modelName.toLowerCase());
+        var itemsName = inflection.pluralize(itemName);
         var unitTest = fs.readFileSync(__dirname + '/../templates/test_unit.ejs', 'utf-8');
         var testUnitFile = path.normalize(pathToTest + '/unit/' + itemName + '.js');
         var unitTestTemplate = _.template(unitTest);
         var unitTestFileData = unitTestTemplate({
-            controllerName: itemsName,
-            modelName: modelName,
-            itemName: itemName,
-            itemsName: itemsName
+            controllerName: validator.sanitizeForTemplate(itemsName),
+            modelName: validator.sanitizeForTemplate(modelName),
+            itemName: validator.sanitizeForTemplate(itemName),
+            itemsName: validator.sanitizeForTemplate(itemsName)
         });
         write(testUnitFile, unitTestFileData);
     });
@@ -384,17 +678,17 @@ function createModelTestAt(pathToTest, testName) {
             mkdir(pathToTest + '/model', cb);
         }
     ], function () {
-        var modelName = testName.singularize().capitalize();
-        var itemName = modelName.toLowerCase().singularize();
-        var itemsName = itemName.pluralize();
+        var modelName = inflection.capitalize(inflection.singularize(testName));
+        var itemName = inflection.singularize(modelName.toLowerCase());
+        var itemsName = inflection.pluralize(itemName);
         var modelTest = fs.readFileSync(__dirname + '/../templates/test_model.ejs', 'utf-8');
         var testModelFile = path.normalize(pathToTest + '/model/' + itemName + '.js');
         var modelTestTemplate = _.template(modelTest);
         var modelTestFileData = modelTestTemplate({
-            controllerName: itemsName,
-            modelName: modelName,
-            itemName: itemName,
-            itemsName: itemsName
+            controllerName: validator.sanitizeForTemplate(itemsName),
+            modelName: validator.sanitizeForTemplate(modelName),
+            itemName: validator.sanitizeForTemplate(itemName),
+            itemsName: validator.sanitizeForTemplate(itemsName)
         });
         write(testModelFile, modelTestFileData);
     });
@@ -419,17 +713,17 @@ function createRoutesTestAt(pathToTest, testName) {
             mkdir(pathToTest + '/route', cb);
         }
     ], function () {
-        var modelName = testName.singularize().capitalize();
-        var itemName = modelName.toLowerCase().singularize();
-        var itemsName = itemName.pluralize();
+        var modelName = inflection.capitalize(inflection.singularize(testName));
+        var itemName = inflection.singularize(modelName.toLowerCase());
+        var itemsName = inflection.pluralize(itemName);
         var routeTest = fs.readFileSync(__dirname + '/../templates/test_routes.ejs', 'utf-8');
         var testRouteFile = path.normalize(pathToTest + '/route/' + itemName + '.js');
         var routeTestTemplate = _.template(routeTest);
         var routeTestFileData = routeTestTemplate({
-            controllerName: itemsName,
-            modelName: modelName,
-            itemName: itemName,
-            itemsName: itemsName
+            controllerName: validator.sanitizeForTemplate(itemsName),
+            modelName: validator.sanitizeForTemplate(modelName),
+            itemName: validator.sanitizeForTemplate(itemName),
+            itemsName: validator.sanitizeForTemplate(itemsName)
         });
         write(testRouteFile, routeTestFileData);
     });
@@ -452,6 +746,12 @@ function createTestAt(pathToTest, testName) {
  * @param {String} path
  */
 function createApplicationAt(dstpath) {
+
+    // Validate the destination path (init can be launched interactively too)
+    var pathValidation = validator.validateFilePath(dstpath);
+    if (!pathValidation.valid) {
+        abort('Invalid destination path: ' + pathValidation.error);
+    }
 
     process.on('exit', function () {
         console.log('   Add the following strings');
@@ -497,18 +797,18 @@ function createApplicationAt(dstpath) {
             }
         ], function () {
 
-            pkgProject.dependencies['caminte'] = '^0.3.3';
+            pkgProject.dependencies['caminte'] = '^0.4.1';
 
             if (!pkgProject.dependencies['underscore']) {
-                pkgProject.dependencies['underscore'] = '^1.8.3';
+                pkgProject.dependencies['underscore'] = '^1.13.6';
             }
 
             var devDep = {
-                "mocha": "^3.0.2",
-                "should": "^11.1.0",
-                "supertest": "^2.0.0",
-                "istanbul": "^0.4.5",
-                "jshint": "2.x"
+                "mocha": "^10.7.0",
+                "should": "^13.2.1",
+                "supertest": "^7.0.0",
+                "nyc": "^15.1.0",
+                "eslint": "^8.57.0"
             };
 
             if (!pkgProject.devDependencies) {
@@ -531,7 +831,7 @@ function createApplicationAt(dstpath) {
                     dbDriver = 'mysql';
                     dbPort = 3306;
                     _.extend(pkgProject.dependencies, {
-                        mysql: '>= 2.0.0'
+                        mysql2: '^3.11.0'
                     });
                     break;
                 case 'redis':
@@ -539,7 +839,7 @@ function createApplicationAt(dstpath) {
                     dbPass = '';
                     dbPort = 6379;
                     _.extend(pkgProject.dependencies, {
-                        redis: '^2.6.2'
+                        redis: '^4.6.0'
                     });
                     break;
                 case 'nano':
@@ -547,14 +847,14 @@ function createApplicationAt(dstpath) {
                     dbDriver = 'nano';
                     dbPort = 5984;
                     _.extend(pkgProject.dependencies, {
-                        nano: 'latest'
+                        nano: '^10.1.4'
                     });
                     break;
                 case 'postgres':
                     dbDriver = 'postgres';
                     dbPort = 5432;
                     _.extend(pkgProject.dependencies, {
-                        pg: 'latest'
+                        pg: '^8.11.3'
                     });
                     break;
                 case 'firebird':
@@ -562,14 +862,14 @@ function createApplicationAt(dstpath) {
                     dbPort = '';
                     dbBase = 'test.fdb';
                     _.extend(pkgProject.dependencies, {
-                        'node-firebird': '>= 0.7.2'
+                        'node-firebird': '^1.1.9'
                     });
                     break;
                 case 'neo4j':
                     dbDriver = 'neo4j';
                     dbPort = 7474;
                     _.extend(pkgProject.dependencies, {
-                        'node-neo4j': '^2.0.3'
+                        'neo4j-driver': '^5.28.3'
                     });
                     break;
                 case 'riak':
@@ -582,19 +882,20 @@ function createApplicationAt(dstpath) {
                 case 'rethinkdb':
                     dbDriver = 'rethinkdb';
                     dbPort = 28015;
+                    // the caminte rethinkdb adapter also requires these drivers
                     _.extend(pkgProject.dependencies, {
-                        rethinkdb: '>= 1.16',
-                        moment: 'latest',
-                        async: 'latest',
-                        'generic-pool': 'latest'
+                        rethinkdb: '^2.4.0',
+                        moment: '^2.30.1',
+                        async: '^3.2.5',
+                        'generic-pool': '^3.9.0'
                     });
                     break;
                 case 'arango':
                 case 'arangodb':
-                    dbDriver = 'arangojs';
+                    dbDriver = 'arango';
                     dbPort = 8529;
                     _.extend(pkgProject.dependencies, {
-                        arangojs: '>= 4.2.0'
+                        arangojs: '^8.6.0'
                     });
                     break;
                 case 'mongo':
@@ -602,14 +903,28 @@ function createApplicationAt(dstpath) {
                     dbDriver = 'mongodb';
                     dbPort = 27017;
                     _.extend(pkgProject.dependencies, {
-                        mongodb: 'latest'
+                        mongodb: '^6.10.0'
                     });
                     break;
                 case 'mongoose':
+                    dbDriver = 'mongoose';
                     dbPort = 27017;
                     _.extend(pkgProject.dependencies, {
-                        mongodb: 'latest',
-                        mongoose: 'latest'
+                        mongoose: '^8.8.0'
+                    });
+                    break;
+                case 'cassandra':
+                    dbDriver = 'cassandra';
+                    dbPort = 9042;
+                    _.extend(pkgProject.dependencies, {
+                        'cassandra-driver': '^4.6.0'
+                    });
+                    break;
+                case 'couchbase':
+                    dbDriver = 'couchbase';
+                    dbPort = 8091;
+                    _.extend(pkgProject.dependencies, {
+                        couchbase: '^4.6.0'
                     });
                     break;
                 case 'tingodb':
@@ -620,7 +935,7 @@ function createApplicationAt(dstpath) {
                     dbBase = './db/test';
                     mkdir(dstpath + 'db');
                     _.extend(pkgProject.dependencies, {
-                        tingodb: 'latest'
+                        tingodb: '^0.6.1'
                     });
                     break;
                 case 'sqlite3':
@@ -631,18 +946,15 @@ function createApplicationAt(dstpath) {
                     dbBase = './db/test.db';
                     mkdir(dstpath + '/db');
                     _.extend(pkgProject.dependencies, {
-                        sqlite3: '^3.1.0'
+                        sqlite3: '^5.1.7'
                     });
                     break;
                 default:
-                    if (!pkgProject.dependencies[program.adapter]) {
-                        pkgProject.dependencies[program.adapter] = 'latest'
-                    }
+                    // Unknown adapter: do not guess a package name or version.
+                    // caminte resolves it at runtime via `caminte-<adapter>`.
+                    console.log('   \x1b[33mwarning\x1b[0m : unknown adapter \'' + program.adapter
+                        + '\', add its driver package to package.json manually');
             }
-
-            _.extend(pkgProject.dependencies, {
-                boom: '^4.2.0'
-            });
 
             write(dstpath + 'package.json', JSON.stringify(pkgProject, null, 4));
             copy(__dirname + '/../templates/relations.ejs', dstpath + 'models/relations.js');
@@ -692,7 +1004,8 @@ function createApplicationAt(dstpath) {
  * @param {String} target
  */
 function copy(source, target) {
-    fs.writeFileSync(target, fs.readFileSync(source));
+    // Honor --dry-run (routes through write() and the destination guard)
+    write(target, fs.readFileSync(source));
 }
 
 /**
@@ -714,8 +1027,9 @@ function copy_template(source, target) {
  */
 function emptyDirectory(path, cb) {
     fs.readdir(path, function (err, files) {
-        if (err && 'ENOENT' !== err.code)
+        if (err && err.code !== 'ENOENT') {
             throw err;
+        }
         return cb(!files || !files.length);
     });
 }
@@ -727,9 +1041,33 @@ function emptyDirectory(path, cb) {
  * @param {Function} cb
  */
 function existsFile(path, cb) {
-    fs.exists(path, function (exists) {
-        cb(exists);
+    fs.stat(path, function (err) {
+        cb(!err);
     });
+}
+
+/**
+ * Ensure the given target path resolves inside the destination directory.
+ * @param {String} targetPath
+ */
+function assertInsideDestination(targetPath) {
+    var absTarget = path.resolve(targetPath);
+    var absDest = path.resolve(destination_root);
+    if (absTarget !== absDest && absTarget.indexOf(absDest + path.sep) !== 0) {
+        abort('Refusing to write outside the destination directory: ' + targetPath,
+            'Check --destination-path and the action arguments.');
+    }
+}
+
+/**
+ * Derive the project root directory from a models/routes subdirectory path.
+ * E.g. `./models` -> `./`, `<dest>/models` -> `<dest>/`.
+ * @param {String} root
+ * @returns {String} project root with a trailing separator
+ */
+function projectRootOf(root) {
+    var dir = path.dirname(path.resolve(root));
+    return dir.charAt(dir.length - 1) === path.sep ? dir : dir + path.sep;
 }
 
 /**
@@ -740,6 +1078,11 @@ function existsFile(path, cb) {
  * @param {Number} mode
  */
 function write(path, str, mode) {
+    assertInsideDestination(path);
+    if (program.dryRun) {
+        console.log('   \x1b[33m[dry-run] would create\x1b[0m : ' + path);
+        return;
+    }
     fs.writeFileSync(path, str, {mode: mode || '0644'});
     console.log('   \x1b[36mcreate\x1b[0m : ' + path);
 }
@@ -751,18 +1094,18 @@ function write(path, str, mode) {
  * @param {Function} cb
  */
 function mkdir(path, cb) {
-    existsFile(path, function (exists) {
-        if (!exists) {
-            mkdirp(path, '0755', function (err) {
-                if (err) {
-                    throw err;
-                }
-                console.log('   \033[36mcreate\033[0m : ' + path);
-                return cb && cb();
-            });
-        } else {
-            return cb && cb();
+    if (program.dryRun) {
+        console.log('   \x1b[33m[dry-run] would create dir\x1b[0m : ' + path);
+        return cb && cb();
+    }
+    fs.mkdir(path, { recursive: true, mode: 0o755 }, function (err) {
+        if (err && err.code !== 'EEXIST') {
+            throw err;
         }
+        if (!err || err.code === 'EEXIST') {
+            console.log('   \033[36mcreate\033[0m : ' + path);
+        }
+        return cb && cb();
     });
 }
 
@@ -772,6 +1115,10 @@ function mkdir(path, cb) {
  * @param {Function} cb
  */
 function npmInstall(dstpath, cb) {
+    if (program.dryRun) {
+        console.log('   \x1b[33m[dry-run] would run\x1b[0m : npm install --save-dev (in ' + dstpath + ')');
+        return cb && cb();
+    }
     process.chdir(dstpath);
     console.log('   check dependencies, please wait...');
     exec('npm install --save-dev',
@@ -790,18 +1137,27 @@ function npmInstall(dstpath, cb) {
 function checkIsProject(project_path) {
     existsFile(project_path + 'package.json', function (exists) {
         if (!exists) {
-            abort('package.json not found');
+            abort('package.json not found in ' + project_path, 'Run "npm init" first or use --destination-path to specify the project root.');
         }
     });
 }
 
 /**
- * Load package json
+ * Load package json. Returns an empty project skeleton when the file does
+ * not exist yet (route/dump generation work without a package.json;
+ * --init enforces one via checkIsProject()).
  * @param {String} dst_path
  */
 function loadPackageJson(dst_path) {
-    var pkgFile = fs.readFileSync(dst_path + 'package.json');
-    return JSON.parse(pkgFile);
+    var pkgFile = dst_path + 'package.json';
+    if (!fs.existsSync(pkgFile)) {
+        return {
+            dependencies: {},
+            devDependencies: {},
+            scripts: {}
+        };
+    }
+    return JSON.parse(fs.readFileSync(pkgFile));
 }
 
 /**
@@ -811,6 +1167,301 @@ function loadPackageJson(dst_path) {
 function loadSwaggerJson(dst_path) {
     var pkgFile = fs.readFileSync(dst_path + 'swagger.json');
     return JSON.parse(pkgFile);
+}
+
+/**
+ * Run interactive mode for guided CLI usage
+ */
+function runInteractiveMode() {
+    console.log(chalk.cyan('\nWelcome to CaminteJS CLI Interactive Mode!\n'));
+
+    inquirer.prompt([
+        {
+            type: 'list',
+            name: 'action',
+            message: 'What would you like to do?',
+            choices: [
+                { name: 'Initialize a new project', value: 'init' },
+                { name: 'Create a model', value: 'model' },
+                { name: 'Create routes', value: 'route' },
+                { name: 'Create model and routes (CRUD)', value: 'crud' },
+                { name: 'Generate from SQL dump', value: 'dump' },
+                { name: 'Generate Swagger documentation', value: 'swagger' },
+                { name: 'Exit', value: 'exit' }
+            ]
+        }
+    ]).then(function (answers) {
+        if (answers.action === 'exit') {
+            console.log(chalk.green('Goodbye!'));
+            process.exit(0);
+        }
+        handleInteractiveAction(answers.action);
+    });
+}
+
+/**
+ * Handle the selected action in interactive mode
+ */
+function handleInteractiveAction(action) {
+    var questions = [];
+
+    switch (action) {
+        case 'init':
+            questions = [
+                {
+                    type: 'input',
+                    name: 'path',
+                    message: 'Project path:',
+                    default: './'
+                },
+                {
+                    type: 'list',
+                    name: 'adapter',
+                    message: 'Select database adapter:',
+                    choices: [
+                        'sqlite3',
+                        'mysql',
+                        'postgres',
+                        'mongodb',
+                        'redis',
+                        'nano',
+                        'rethinkdb',
+                        'tingodb',
+                        'neo4j',
+                        'arango'
+                    ],
+                    default: 'sqlite3'
+                },
+                {
+                    type: 'confirm',
+                    name: 'tests',
+                    message: 'Generate test files?',
+                    default: false
+                }
+            ];
+            break;
+
+        case 'model':
+            questions = [
+                {
+                    type: 'input',
+                    name: 'modelName',
+                    message: 'Model name (e.g., User):',
+                    validate: function (input) {
+                        if (!input || !input.length) {
+                            return 'Model name is required';
+                        }
+                        var validation = validator.validateModelName(input);
+                        if (!validation.valid) {
+                            return validation.error;
+                        }
+                        return true;
+                    }
+                },
+                {
+                    type: 'input',
+                    name: 'fields',
+                    message: 'Enter fields (format: name:type:default, e.g., email:string:name):',
+                    filter: function (input) {
+                        return input || '';
+                    }
+                },
+                {
+                    type: 'confirm',
+                    name: 'tests',
+                    message: 'Generate test files?',
+                    default: false
+                }
+            ];
+            break;
+
+        case 'route':
+            questions = [
+                {
+                    type: 'input',
+                    name: 'routeName',
+                    message: 'Route name (e.g., users):',
+                    validate: function (input) {
+                        if (!input || !input.length) {
+                            return 'Route name is required';
+                        }
+                        var validation = validator.validateModelName(input);
+                        if (!validation.valid) {
+                            return validation.error;
+                        }
+                        return true;
+                    }
+                },
+                {
+                    type: 'confirm',
+                    name: 'tests',
+                    message: 'Generate test files?',
+                    default: false
+                }
+            ];
+            break;
+
+        case 'crud':
+            questions = [
+                {
+                    type: 'input',
+                    name: 'crudName',
+                    message: 'Resource name (e.g., users):',
+                    validate: function (input) {
+                        if (!input || !input.length) {
+                            return 'Resource name is required';
+                        }
+                        var validation = validator.validateModelName(input);
+                        if (!validation.valid) {
+                            return validation.error;
+                        }
+                        return true;
+                    }
+                },
+                {
+                    type: 'input',
+                    name: 'fields',
+                    message: 'Enter fields (format: name:type:default, e.g., email:string:name):',
+                    filter: function (input) {
+                        return input || '';
+                    }
+                },
+                {
+                    type: 'confirm',
+                    name: 'tests',
+                    message: 'Generate test files?',
+                    default: false
+                }
+            ];
+            break;
+
+        case 'dump':
+            questions = [
+                {
+                    type: 'input',
+                    name: 'dumpFile',
+                    message: 'SQL dump file path:',
+                    validate: function (input) {
+                        if (!input || !input.length) {
+                            return 'File path is required';
+                        }
+                        return fs.existsSync(input) || 'File does not exist';
+                    }
+                },
+                {
+                    type: 'confirm',
+                    name: 'tests',
+                    message: 'Generate test files?',
+                    default: false
+                }
+            ];
+            break;
+
+        case 'swagger':
+            questions = [
+                {
+                    type: 'input',
+                    name: 'path',
+                    message: 'Project path:',
+                    default: './'
+                }
+            ];
+            break;
+    }
+
+    inquirer.prompt(questions).then(function (answers) {
+        executeInteractiveAction(action, answers);
+    });
+}
+
+/**
+ * Execute the selected action with provided answers
+ */
+function executeInteractiveAction(action, answers) {
+    destination_path = (answers.path || program.destinationPath || './');
+    destination_path = destination_path + (destination_path.slice(-1) !== '/' ? '/' : '');
+    destination_root = destination_path;
+
+    // Validate the (possibly new) destination path
+    var destValidation = validator.validateFilePath(destination_path);
+    if (!destValidation.valid) {
+        abort('Invalid destination path: ' + destValidation.error);
+    }
+
+    switch (action) {
+        case 'init':
+            program.adapter = answers.adapter;
+            program.tests = answers.tests;
+            checkIsProject(destination_path);
+            createApplication(destination_path);
+            break;
+
+        case 'model':
+            program.model = answers.modelName;
+            program.tests = answers.tests;
+            destination_path += 'models';
+            if (answers.fields) {
+                // Parse fields and feed them to parseFields via program.args
+                program.args = answers.fields.split(',').map(function (f) {
+                    return f.trim();
+                }).filter(function (f) {
+                    return f.length > 0;
+                });
+            }
+            createModel(destination_path, answers.modelName, function () {
+                console.log(chalk.green('Model created successfully!'));
+            });
+            break;
+
+        case 'route':
+            program.route = answers.routeName;
+            program.tests = answers.tests;
+            destination_path += 'routes';
+            createRoute(destination_path, function () {
+                console.log(chalk.green('Route created successfully!'));
+            });
+            break;
+
+        case 'crud':
+            program.crud = answers.crudName;
+            program.tests = answers.tests;
+            if (answers.fields) {
+                // Feed fields to parseFields via program.args
+                program.args = answers.fields.split(',').map(function (f) {
+                    return f.trim();
+                }).filter(function (f) {
+                    return f.length > 0;
+                });
+            }
+            createRoute(destination_path + 'routes', function (modelName) {
+                program.model = modelName;
+                createModel(destination_path + 'models', modelName, function () {
+                    console.log(chalk.green('CRUD resource created successfully!'));
+                });
+            });
+            break;
+
+        case 'dump':
+            program.dump = answers.dumpFile;
+            program.tests = answers.tests;
+            console.log(chalk.cyan('Processing SQL dump...'));
+            try {
+                processDump(destination_path, program.dump);
+            } catch (err) {
+                abort('SQL dump processing failed for \'' + program.dump + '\': ' + err.message,
+                    'Ensure the file path is correct and the file is a valid SQL dump.');
+            }
+            break;
+
+        case 'swagger':
+            try {
+                swagger.createSwagger(destination_path, { dryRun: program.dryRun });
+            } catch (err) {
+                abort(err.message, 'Create models first.');
+            }
+            console.log(chalk.green('Swagger documentation generated!'));
+            break;
+    }
 }
 
 /**
@@ -830,11 +1481,16 @@ function confirm(msg, callback) {
 }
 
 /**
- * Exit with the given `str`.
- * @param {String} str
+ * Exit with the given error message.
+ * @param {String} str - Error message
+ * @param {String} [hint] - Optional hint for fixing the error
  */
-function abort(str) {
-    console.error('   \033[31m' + str + '\033[0m');
+function abort(str, hint) {
+    console.error('\n   \x1b[31mError:\x1b[0m ' + str);
+    if (hint) {
+        console.error('   \x1b[33mHint:\x1b[0m ' + hint);
+    }
+    console.error('');
     process.exit(1);
 }
 

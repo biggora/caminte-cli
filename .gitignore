@@ -1,6 +1,7 @@
 *.log
 node_modules
 .idea
-test/
 /.project
 /.settings
+/coverage/
+/.nyc_output/
