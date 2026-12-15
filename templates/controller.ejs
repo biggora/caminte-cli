@@ -8,9 +8,26 @@
 var _ = require('underscore');
 var express = require('express');
 var caminte = require('caminte');
-var boom = require('boom');
 var router = express.Router({mergeParams: true});
 var middleware;
+
+/**
+* The body of an error answer: statusCode, error and message.
+* @param {Number} statusCode - 400, 404 or 422
+* @param {String} message - What went wrong
+**/
+function httpError(statusCode, message) {
+    var reasons = {
+        400: 'Bad Request',
+        404: 'Not Found',
+        422: 'Unprocessable Entity'
+    };
+    return {
+        statusCode: statusCode,
+        error: reasons[statusCode],
+        message: message
+    };
+}
 
 /* params router level */
 router.param('<%- itemName %>_id', function (req, res, next, <%- itemName %>_id) {
@@ -54,7 +71,7 @@ function list(req, res) {
     <%- modelName %>.all(opts, function (err, <%- itemsName %>) {
         if (err) {
            res.status(400);
-           return res.json(boom.badRequest(err.message || err).output.payload);
+           return res.json(httpError(400, err.message || err));
         }
         res.status(200);
         res.json(<%- itemsName %>);
@@ -85,7 +102,7 @@ function count(req, res) {
     <%- modelName %>.count(opts.where, function (err, count) {
         if (err) {
            res.status(400);
-           return res.json(boom.badRequest(err.message || err).output.payload);
+           return res.json(httpError(400, err.message || err));
         }
         res.status( 200 );
         res.json( {
@@ -126,14 +143,14 @@ function show(req, res) {
     <%- modelName %>.findById(req.params.<%- itemName %>_id, function (err, <%- itemName %>) {
         if (err) {
             res.status(400);
-            return res.json(boom.badRequest(err.message || err).output.payload);
+            return res.json(httpError(400, err.message || err));
         }
         if (<%- itemName %>) {
             res.status(200);
             res.json(<%- itemName %>.toObject());
         } else {
             res.status(404);
-            res.json(boom.notFound('<%- itemName %> not found').output.payload);
+            res.json(httpError(404, '<%- itemName %> not found'));
         }
     });
 }
@@ -154,7 +171,7 @@ function update(req, res) {
     <%- modelName %>.findById(req.params.<%- itemName %>_id, function (err, <%- itemName %>) {
         if (err) {
             res.status(400);
-            return res.json(boom.badRequest(err.message || err).output.payload);
+            return res.json(httpError(400, err.message || err));
         }
         if (<%- itemName %>) {
 
@@ -165,21 +182,21 @@ function update(req, res) {
                     <%- itemName %>.updateAttributes(req.body, function (err) {
                         if (err) {
                             res.status(400);
-                            return res.json(boom.badRequest(err.message || err).output.payload);
+                            return res.json(httpError(400, err.message || err));
                         }
                         res.status(200);
                         res.json(<%- itemName %>.toObject());
                     });
                 } else {
                     res.status(422);
-                    var error = boom.badData('data is bad you should fix it').output.payload;
+                    var error = httpError(422, 'data is bad you should fix it');
                     error.attributes = <%- itemName %>.errors;
                     return res.json(error);
                 }
             });
         } else {
             res.status(404);
-            res.json(boom.notFound('<%- itemName %> not found').output.payload);
+            res.json(httpError(404, '<%- itemName %> not found'));
         }
     });
 }
@@ -200,14 +217,14 @@ function create(req, res) {
     <%- itemName %>.isValid(function (isValid) {
         if (!isValid) {
            res.status(422);
-           var error = boom.badData('data is bad you should fix it').output.payload;
+           var error = httpError(422, 'data is bad you should fix it');
            error.attributes = <%- itemName %>.errors;
            return res.json(error);
         }
         <%- itemName %>.save(function (err) {
             if (err) {
                res.status(400);
-               return res.json(boom.badRequest(err.message || err).output.payload);
+               return res.json(httpError(400, err.message || err));
             }
             res.status(201);
             res.json(<%- itemName %>.toObject());
@@ -230,16 +247,16 @@ function destroy(req, res) {
     <%- modelName %>.findById(req.params.<%- itemName %>_id, function (err, <%- itemName %>) {
         if (err) {
             res.status(400);
-            return res.json(boom.badRequest(err.message || err).output.payload);
+            return res.json(httpError(400, err.message || err));
         }
         if (!<%- itemName %>) {
             res.status(404);
-            return res.json(boom.notFound('<%- itemName %> not found').output.payload);
+            return res.json(httpError(404, '<%- itemName %> not found'));
         }
         <%- itemName %>.destroy(function (err) {
             if (err) {
                res.status(400);
-               return res.json(boom.badRequest(err.message || err).output.payload);
+               return res.json(httpError(400, err.message || err));
             } else {
                res.status(204);
                res.json({
@@ -265,7 +282,7 @@ function truncate(req, res) {
     <%- modelName %>.destroyAll(function (err) {
         if (err) {
           res.status(400);
-          return res.json(boom.badRequest(err.message || err).output.payload);
+          return res.json(httpError(400, err.message || err));
         } else {
           res.status(204);
           res.json({

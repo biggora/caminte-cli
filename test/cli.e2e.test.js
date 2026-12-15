@@ -180,9 +180,32 @@ describe('caminte CLI end-to-end', function () {
 
         it('rejects invalid field names with a clear error and non-zero exit', function () {
             var dir = makeProject({ 'package.json': MINIMAL_PKG });
-            var res = runCli(['-m', 'Task', 'name:string', 'email;drop:string'], { cwd: dir });
+            var res = runCli(['-m', 'User', 'name;drop:string'], { cwd: dir });
             assert.notStrictEqual(res.status, 0, 'expected non-zero exit');
             assert.ok(res.stderr.indexOf('Invalid field name') !== -1, res.stderr);
+        });
+
+        it('writes a default a model can load: a word as a string, a number and a boolean as they are', function () {
+            var dir = makeProject({ 'package.json': MINIMAL_PKG });
+            var res = runCli(['-m', 'Task', 'name:string:todo', 'active:boolean:true',
+                'priority:int:0', 'ratio:double:3.5'], { cwd: dir });
+            assert.strictEqual(res.status, 0, res.stderr);
+
+            var modelFile = path.join(dir, 'models', 'TaskModel.js');
+            assertValidJs(modelFile);
+            var content = fs.readFileSync(modelFile, 'utf8');
+            assert.ok(content.indexOf('name : { type : schema.String, default : "todo" }') !== -1,
+                'a word that is not a number or a boolean has to be quoted:\n' + content);
+
+            // the model defines and instantiates: a bare `todo` was a
+            // ReferenceError on the first `new Task()`
+            var caminte = require('caminte');
+            var Task = require(modelFile)(new caminte.Schema('memory'));
+            var blank = new Task();
+            assert.strictEqual(blank.name, 'todo');
+            assert.strictEqual(blank.active, true);
+            assert.strictEqual(blank.priority, 0);
+            assert.strictEqual(blank.ratio, 3.5);
         });
     });
 
@@ -197,6 +220,10 @@ describe('caminte CLI end-to-end', function () {
             assertValidJs(routeFile);
             var content = fs.readFileSync(routeFile, 'utf8');
             assert.ok(content.indexOf('router.get') !== -1, 'router missing');
+            // every module the route requires is one the project installs:
+            // it used to need `boom`, which `--init` does not add
+            assert.ok(content.indexOf("require('boom')") === -1, 'the route must not need boom');
+            assert.ok(content.indexOf('boom.') === -1, 'the route must not use boom');
         });
 
         it('rejects invalid route names with a clear error and non-zero exit', function () {
