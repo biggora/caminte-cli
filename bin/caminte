@@ -186,7 +186,7 @@ function processDump(dstpath, dumpFile) {
                         indexes += fidx.join(',\n');
                         indexes += '\n         }';
                     }
-                    pkeys = indexes !== '' ? pkeys + ',' : pkeys;
+                    pkeys = (pkeys !== '' && indexes !== '') ? pkeys + ',' : pkeys;
                     // Field names also come from file content: validate them too
                     fields.forEach(function (renderedField, idx) {
                         var fieldValidation = validator.validateFieldName(model.fields[idx].name);

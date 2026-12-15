@@ -415,6 +415,38 @@ describe('caminte CLI end-to-end', function () {
             assert.ok(content.indexOf('meta: { type: schema.JSON') !== -1, 'json column must map to schema.JSON');
         });
 
+        it('generates valid JS when a dumped table has KEY indexes and an id primary key', function () {
+            var indexedSql = [
+                'CREATE TABLE IF NOT EXISTS `platforms_locations` (',
+                '  `id` int(11) NOT NULL AUTO_INCREMENT,',
+                '  `platform_id` int(11) NOT NULL,',
+                '  `parent_id` int(11) NOT NULL,',
+                '  `external_id` varchar(255) NOT NULL,',
+                '  `name` varchar(255) NOT NULL,',
+                '  `is_active` tinyint(1) NOT NULL DEFAULT \'1\',',
+                '  PRIMARY KEY (`id`),',
+                '  KEY `FK_platforms_locations_platforms` (`platform_id`),',
+                '  CONSTRAINT `FK_platforms_locations_platforms` FOREIGN KEY (`platform_id`) REFERENCES `platforms` (`id`) ON UPDATE CASCADE',
+                ') ENGINE=InnoDB AUTO_INCREMENT=384 DEFAULT CHARSET=utf8;'
+            ].join('\n');
+            var dir = makeProject({ 'package.json': MINIMAL_PKG, 'dump.sql': indexedSql });
+            var res = runCli(['--dump', 'dump.sql'], { cwd: dir });
+            assert.strictEqual(res.status, 0, res.stderr);
+
+            var modelFile = path.join(dir, 'models', 'PlatformsLocations.js');
+            var routeFile = path.join(dir, 'routes', 'PlatformsLocations.js');
+            assert.ok(fs.existsSync(modelFile), 'dump model missing');
+            assert.ok(fs.existsSync(routeFile), 'dump route missing');
+            assertValidJs(modelFile);
+            assertValidJs(routeFile);
+
+            var content = fs.readFileSync(modelFile, 'utf8');
+            assert.ok(content.indexOf("'FK_platforms_locations_platforms'") !== -1,
+                'KEY index must be emitted:\n' + content);
+            assert.ok(content.indexOf('columns: \'platform_id\'') !== -1,
+                'index columns must be emitted:\n' + content);
+        });
+
         it('rejects dump tables with invalid model names', function () {
             var badSql = 'CREATE TABLE `select` (\n  `id` int(11) NOT NULL AUTO_INCREMENT\n);';
             var dir = makeProject({ 'package.json': MINIMAL_PKG, 'bad.sql': badSql });
@@ -478,6 +510,11 @@ describe('caminte CLI end-to-end', function () {
             var databaseJs = fs.readFileSync(path.join(dir, 'database.js'), 'utf8');
             assert.ok(databaseJs.indexOf('sqlite3') !== -1,
                 'database.js must reference the sqlite3 driver');
+
+            // models.js passes app.models to relations()
+            var modelsJs = fs.readFileSync(path.join(dir, 'models.js'), 'utf8');
+            assert.ok(modelsJs.indexOf('module.exports.relations(app.models)') !== -1,
+                'models.js must pass app.models to relations():\n' + modelsJs);
         });
 
         it('aligns adapter dependencies with the modern drivers', function () {
