@@ -1,5 +1,5 @@
 [![CI](https://github.com/biggora/caminte-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/biggora/caminte-cli/actions/workflows/ci.yml)
-[![NPM version](https://badge.fury.io/js/caminte-cli.svg)](http://badge.fury.io/js/caminte-cli)
+[![NPM version](https://badge.fury.io/js/caminte-cli.svg)](https://www.npmjs.com/package/caminte-cli)
 ## CaminteJS CLI
 
   Command line interface for [CaminteJS](https://github.com/biggora/caminte) Cross-db ORM:
@@ -232,7 +232,8 @@ path, a name read from a dump) is checked before it reaches a file path
 or generated code, and a bad one is refused with a message.
 
 ### CaminteJS ORM db adapters:
-    memory, mysql, mariadb, sqlite3, postgres, mongodb, mongoose, redis, neo4j, nano (couchdb), rethinkdb, tingodb, arango, cassandra, couchbase, firebird, riak, http
+    memory, mysql, mariadb, postgres, sqlite3, firebird, mongodb, mongoose, redis,
+    couchdb (nano), couchbase, rethinkdb, neo4j, arango (arangodb), cassandra, tingodb, riak, http
 
 <table>
     <tr>
@@ -256,11 +257,16 @@ or generated code, and a bad one is refused with a message.
 </table>
 
 
-### Recommend extensions
+## CaminteJS Ecosystem
 
-- [TrinteJS](http://www.trintejs.com/) - Javascrpt MVC Framework for Node.JS
-- [CaminteJS](http://www.gordejev.lv/) - Cross-db ORM for NodeJS
-- [2CO](https://github.com/biggora/2co) - is the module that will provide nodejs adapters for 2checkout API payment gateway.
+- [caminte](https://github.com/biggora/caminte) - Core cross-database ORM for Node.js
+- [caminte-generator](https://github.com/biggora/caminte-generator) - RESTful Express 5 application generator
+- [connect-caminte](https://github.com/biggora/connect-caminte) - Cross-db session store for Connect and Express
+
+### Recommended extensions
+
+- [TrinteJS](http://www.trintejs.com/) - JavaScript MVC Framework for Node.JS
+- [2CO](https://github.com/biggora/2co) - Node.js adapter for 2checkout API payment gateway
 
 ## Contributing
 
