@@ -31,7 +31,23 @@ release on npm is 1.3.1 (2017-01-22). Everything below comes after it.
 - A `files` whitelist: the package contains `bin/`, `lib/`, `templates/`
   and this file.
 - The tests are part of the repository (`.gitignore` used to leave `test/`
-  out): 160 tests, `npm test`.
+  out): 162 tests, `npm test`.
+- The README says what the commands make: the files of `--init`, the name
+  a model or a route gets, what a field is (its types and its default),
+  which driver each adapter brings, the structure of the generated project
+  and what `swagger.json` is (an OpenAPI 3.0 document). The tracking
+  beacons of two services that are gone were removed.
+
+### Fixed
+
+- A default that is not a number or a boolean (`name:string:todo`) was
+  written into the model as the bare word, and the model failed to load
+  with a `ReferenceError`. It is written as the string it is now; a
+  number and `true` / `false` are written as they were.
+- A generated route required `boom`, which `--init` does not put into the
+  dependencies of the project, so the route could not be loaded. The
+  error answers (`{ statusCode, error, message }` with 400, 404 and 422)
+  are made without it.
 
 ### Removed
 

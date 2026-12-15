@@ -1,13 +1,17 @@
 [![CI](https://github.com/biggora/caminte-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/biggora/caminte-cli/actions/workflows/ci.yml)
-[![NPM version](https://badge.fury.io/js/caminte-cli.svg)](https://badge.fury.io/js/caminte-cli)
+[![NPM version](https://badge.fury.io/js/caminte-cli.svg)](http://badge.fury.io/js/caminte-cli)
 ## CaminteJS CLI
 
-  Command line interface for [CaminteJS](https://github.com/biggora/caminte) Cross-db ORM
+  Command line interface for [CaminteJS](https://github.com/biggora/caminte) Cross-db ORM:
+  it writes the structure of a project, the models, the routes of a REST
+  API, and an OpenAPI document of the models.
 
 ## Installation
 
     $ npm install -g caminte-cli
-    
+
+The commands are `caminte` and `cjs`. Node.js 18 or newer is needed.
+
 ### Options
 
   Usage: caminte [options] [name] [fields]
@@ -32,7 +36,51 @@
     --esm                                     generate ES6 module syntax
     --json-schema                             generate JSON Schema for models
 
-Node.js 18 or newer is needed.
+One action per call; without one, the help is printed.
+
+### Fields
+
+A field is `name:type:default`; the type and the default are optional.
+
+| Type | The property gets |
+|------|-------------------|
+| `int`, `integer`, `number` | `schema.Number` |
+| `double`, `real` | `schema.Real` |
+| `bool`, `boolean`, `tiny`, `tinyint` | `schema.Boolean` |
+| `str`, `string` (the default) | `schema.String` |
+| `text` | `schema.Text` |
+| `json` | `schema.Json` |
+| `date` | `schema.Date` |
+
+A default that is a number (`0`, `3.5`) or `true` / `false` is written as
+it is; anything else is written as the string it is. With `--json-schema`
+a fourth part, `nullable`, lets a property be `null`:
+`flag:boolean::nullable`.
+
+### Adapter
+
+`--adapter` names the adapter of the project (`-i`) and the driver that
+goes into its `package.json`:
+
+| Adapter | Driver |
+|---------|--------|
+| `sqlite3` (the default) | `sqlite3`; the database is `./db/test.db` |
+| `mysql`, `mariadb`, `maria` | `mysql2` |
+| `postgres` | `pg` |
+| `redis` | `redis` |
+| `mongodb`, `mongo` | `mongodb` |
+| `mongoose` | `mongoose` |
+| `nano`, `couchdb` | `nano` |
+| `neo4j` | `neo4j-driver` |
+| `arango`, `arangodb` | `arangojs` |
+| `rethinkdb` | `rethinkdb` (and `moment`, `async`, `generic-pool`) |
+| `cassandra` | `cassandra-driver` |
+| `couchbase` | `couchbase` |
+| `firebird` | `node-firebird` |
+| `tingodb` | `tingodb`; the database is `./db/test` |
+| `riak` | `riak-js` |
+
+Any other name is accepted with a warning: the driver is then yours to add.
 
 ### Usage with Express
 
@@ -45,79 +93,143 @@ Node.js 18 or newer is needed.
 
 ## Quick Start
 
- The quickest way to get started with caminte is to utilize the executable `caminte(1)` to create an models and routes as shown below:
+Run the commands in the directory of the project. `--init` needs a
+`package.json` there (`npm init` makes one), and runs `npm install` at the
+end, which `--dry-run` skips.
 
 ### Create structure:
 
     $ caminte -i -a mysql
-    
+
+It creates `models/`, `routes/`, `test/`, `models.js`, `database.js`,
+`models/relations.js` and `test/tests.js`, puts `caminte`, `underscore`,
+the driver of the adapter and the test tools into `package.json`, and
+prints what to add to `app.js`:
+
+    var models = require('./models');
+    models.init(app);
+
+`models.js` loads every `models/*Model.js` and calls `schema.autoupdate()`
+when the application starts with `AUTOUPDATE` set: that creates the tables
+of the models and brings existing ones up to date. It picks `.ts` and
+`.mjs` models up as well, which need a build or a loader of their own
+before Node can load them. `database.js` holds the settings of the
+database per environment.
+
 ### Create model:
 
     $ caminte -m User active:int name email password note:text created:date
-    # with tests  
+    # with tests
     $ caminte -t -m User active:int name email password note:text created:date
-   
-    
+
+The model is `models/UserModel.js`:
+
+```javascript
+module.exports = function(schema){
+    var User = schema.define('user', {
+           active : { type : schema.Number },
+           name : { type : schema.String },
+           ...
+    },{
+        });
+    // additional methods and validation here
+    return User;
+};
+```
+
+With `--typescript` it is `models/UserModel.ts`, with an interface of the
+properties; with `--esm` it is `models/UserModel.mjs`; with `--json-schema`
+a `models/User.schema.json` is written next to it.
+
 ### Create model and routes:
 
     $ caminte -c Post published:bool title content:text created:date
-    # with tests    
+    # with tests
     $ caminte -t -c User active:int name email password note:text created:date
-    
-    
+
 ### Create model and routes from SQL dump:
 
     $ caminte -d dumpfile.sql
-   
-    
+
+A dump of MySQL, MariaDB, PostgreSQL or SQLite: every `CREATE TABLE` gives
+a model and a route, with the primary keys and the indexes of the table.
+
 ### Routes
 
-will provide the following routes:
+will provide the following routes, relative to where the router is
+mounted (`app.use('/users', users)`):
 
-    method        route                    action 
+    method        route                    action
     ------------------------------------------------------------
-    GET           /:table                  index  
-    GET           /:table/count            count     
-    GET           /:table/new              new     
-    GET           /:table/:id              show       
-    POST          /:table                  create    
-    PUT           /:table/:id              update      
-    DELETE        /:table/:id              destroy 
+    GET           /:table                  index
+    GET           /:table/count            count
+    GET           /:table/new              new
+    GET           /:table/:id              show
+    POST          /:table                  create
+    PUT           /:table/:id              update
+    DELETE        /:table/:id              destroy
     DELETE        /:table/truncate         truncate
 
+`index` takes `skip` and `limit` from the query string; `truncate` deletes
+every record of the model. An error is answered with
+`{ statusCode, error, message }`. The route needs `express`, `caminte` and
+`underscore`.
 
 ### Directory structure
 
 On initialization directories tree generated, like that:
 
     .
-    | 
+    |
     |-- models
-    |   |-- User.js
-    |   `-- ...
+    |   |-- UserModel.js
+    |   |-- User.schema.json      # with --json-schema
+    |   `-- relations.js
     |-- routes
     |   |-- users.js
     |   `-- ...
     |-- test
     |   |-- model
-    |   |   |-- user.js
+    |   |   |-- user.js           # with -t
     |   |   `-- ...
     |   |-- route
-    |   |   |-- user.js
+    |   |   |-- user.js           # with -t
     |   |   `-- ...
     |   |-- unit
-    |   |   |-- user.js
+    |   |   |-- user.js           # with -t
     |   |   `-- ...
     |   `-- tests.js
-    `-- database.js
-    
-    
+    |-- db                        # with -a sqlite3 or tingodb
+    |-- models.js
+    |-- database.js
+    `-- package.json
+
+### Tests
+
+`-t` writes a unit, a model and a route test per model. They need the
+tools `--init` puts into `package.json` (mocha, should, supertest, nyc)
+and the project's `models.js`.
+
 ### Create swagger.json file:
 
     $ caminte -w
 
+Writes `swagger.json`, an OpenAPI 3.0 document of every model in
+`models/`: a schema per model, and the paths of the routes above.
+
+### Other options
+
+    $ caminte -n -m User name email      # --dry-run: prints the files, writes nothing
+    $ caminte -f -m User name email      # --force: overwrites an existing model
+    $ caminte -p ./src -m User name      # --destination-path: another directory (relative)
+    $ caminte -I                         # --interactive: answers prompts instead of options
+
+A name that comes from the command line (a model name, a field name, a
+path, a name read from a dump) is checked before it reaches a file path
+or generated code, and a bad one is refused with a message.
+
 ### CaminteJS ORM db adapters:
-    mysql, sqlite3, postgres, mongodb, redis, neo4j, riak, couchdb, rethinkdb, tingodb, arangodb
+    mysql, mariadb, sqlite3, postgres, mongodb, mongoose, redis, neo4j, nano (couchdb), rethinkdb, tingodb, arango, cassandra, couchbase, firebird, riak
 
 <table>
     <tr>
@@ -127,14 +239,14 @@ On initialization directories tree generated, like that:
       <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/postgresql.png"/></td>
       <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/sqlite.png"/></td>
       <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/mariadb.png"/></td>
-      <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/firebird.png"/></td>   
+      <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/firebird.png"/></td>
     </tr>
     <tr>
       <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/couchdb.png"/></td>
       <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/rethinkdb.png"/></td>
-      <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/redis.png"/></td> 
-      <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/tingodb.png"/></td>      
-      <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/neo4j.png"/></td> 
+      <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/redis.png"/></td>
+      <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/tingodb.png"/></td>
+      <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/neo4j.png"/></td>
       <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/arangodb.png"/></td>
       <td><img width="100" src="https://github.com/biggora/caminte/raw/master/media/cassandra.png"/></td>
     </tr>
@@ -147,15 +259,21 @@ On initialization directories tree generated, like that:
 - [CaminteJS](http://www.camintejs.com/) - Cross-db ORM for NodeJS
 - [2CO](https://github.com/biggora/2co) - is the module that will provide nodejs adapters for 2checkout API payment gateway.
 
+## Contributing
+
+The tests, the lint and the way a change is made are in
+[CONTRIBUTING.md](./CONTRIBUTING.md); what changed is in
+[CHANGELOG.md](./CHANGELOG.md).
+
 ## License
 
 (The MIT License)
- 
+
 Copyright (c) 2014 Alexey Gordeyev &lt;aleksej@gordejev.lv&gt;
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
-'Software'), to deal in the Software without restriction, including
+"Software"), to deal in the Software without restriction, including
 without limitation the rights to use, copy, modify, merge, publish,
 distribute, sublicense, and/or sell copies of the Software, and to
 permit persons to whom the Software is furnished to do so, subject to
@@ -164,18 +282,16 @@ the following conditions:
 The above copyright notice and this permission notice shall be
 included in all copies or substantial portions of the Software.
 
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
 EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Resources
 
 - Visit the [author website](http://www.gordejev.lv).
 - Follow [@biggora](https://twitter.com/#!/biggora) on Twitter for updates.
 - Report issues on the [github issues](https://github.com/biggora/caminte-cli/issues) page.
-
-[![Analytics](https://ga-beacon.appspot.com/UA-22788134-5/caminte-cli/readme)](https://github.com/igrigorik/ga-beacon) [![Bitdeli Badge](https://d2weczhvl823v0.cloudfront.net/biggora/caminte-cli/trend.png)](https://bitdeli.com/free "Bitdeli Badge")
