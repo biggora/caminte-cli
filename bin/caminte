@@ -42,6 +42,10 @@ program
     .option('--esm', 'generate ES6 module syntax')
     .option('--json-schema', 'generate JSON Schema for models')
     .option('-p, --destination-path <destinationPath>', 'destination path where models and routes will be created', './')
+    // The name and the fields are read from program.args, they are not
+    // declared with .argument(). Commander 13 and newer exits on them as
+    // excess arguments unless this is set.
+    .allowExcessArguments()
     .parse(process.argv);
 
 // Commander v12: access options via opts()

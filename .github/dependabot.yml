@@ -17,6 +17,10 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: 'inquirer'
         update-types: ['version-update:semver-major']
+      # 14 is the last with security updates and needs Node.js 20, and 15
+      # is ESM only: the CLI declares Node.js 18
+      - dependency-name: 'commander'
+        update-types: ['version-update:semver-major']
     groups:
       # one pull request for the minor and patch updates of the toolchain
       toolchain:

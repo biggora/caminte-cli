@@ -27,7 +27,10 @@ release on npm is 1.3.1 (2017-01-22). Everything below comes after it.
 - ESLint 10 with a flat config and `npm run lint`; workflows on GitHub
   Actions for the tests and for the release on a tag `v*`; Dependabot.
 - `overrides` in `package.json` install glob 15 and minimatch 11 for mocha,
-  which asks for the versions that have advisories of December 2026
+  which asks for the versions that have advisories of December 2026, and
+  uuid 11.1.1 for caminte 0.4.1, which asks for 3.4.0 (CVE-2026-41907).
+  uuid comes with caminte only, and the one call there, `uuid.v1()` in the
+  couchbase adapter, works the same on 11.1.1.
 - A `files` whitelist: the package contains `bin/`, `lib/`, `templates/`
   and this file.
 - The tests are part of the repository (`.gitignore` used to leave `test/`
@@ -48,6 +51,13 @@ release on npm is 1.3.1 (2017-01-22). Everything below comes after it.
   dependencies of the project, so the route could not be loaded. The
   error answers (`{ statusCode, error, message }` with 400, 404 and 422)
   are made without it.
+- The CLI asked for `templates/Model.ejs`, and the package of 1.3.1 shipped
+  `templates/model.ejs`: on a case-sensitive file system (Linux) every
+  command ended with `ENOENT`. The template is `Model.ejs` in the code and
+  in the package.
+- `fs.writeFile` was called without a callback: on Node.js 10 and newer
+  the first written file crashed the CLI with a `TypeError`. The files are
+  written with `fs.writeFileSync`.
 
 ### Removed
 
