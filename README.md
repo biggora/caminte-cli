@@ -232,7 +232,7 @@ path, a name read from a dump) is checked before it reaches a file path
 or generated code, and a bad one is refused with a message.
 
 ### CaminteJS ORM db adapters:
-    mysql, mariadb, sqlite3, postgres, mongodb, mongoose, redis, neo4j, nano (couchdb), rethinkdb, tingodb, arango, cassandra, couchbase, firebird, riak
+    memory, mysql, mariadb, sqlite3, postgres, mongodb, mongoose, redis, neo4j, nano (couchdb), rethinkdb, tingodb, arango, cassandra, couchbase, firebird, riak, http
 
 <table>
     <tr>
