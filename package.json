@@ -1,7 +1,7 @@
 {
     "name": "caminte-cli",
     "description": "Command line interface for CaminteJS ORM",
-    "homepage": "http://camintejs.com/",
+    "homepage": "http://gordejev.lv/",
     "version": "2.0.0",
     "license": "MIT",
     "repository": {

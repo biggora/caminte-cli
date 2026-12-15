@@ -259,7 +259,7 @@ or generated code, and a bad one is refused with a message.
 ### Recommend extensions
 
 - [TrinteJS](http://www.trintejs.com/) - Javascrpt MVC Framework for Node.JS
-- [CaminteJS](http://www.camintejs.com/) - Cross-db ORM for NodeJS
+- [CaminteJS](http://www.gordejev.lv/) - Cross-db ORM for NodeJS
 - [2CO](https://github.com/biggora/2co) - is the module that will provide nodejs adapters for 2checkout API payment gateway.
 
 ## Contributing
