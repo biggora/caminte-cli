@@ -810,7 +810,7 @@ function createApplicationAt(dstpath) {
             }
         ], function () {
 
-            pkgProject.dependencies['caminte'] = '^0.4.1';
+            pkgProject.dependencies['caminte'] = '^1.0.0';
 
             if (!pkgProject.dependencies['underscore']) {
                 pkgProject.dependencies['underscore'] = '^1.13.6';
@@ -844,7 +844,7 @@ function createApplicationAt(dstpath) {
                     dbDriver = 'mysql';
                     dbPort = 3306;
                     _.extend(pkgProject.dependencies, {
-                        mysql2: '^3.11.0'
+                        mysql2: '^3.26.6'
                     });
                     break;
                 case 'redis':
@@ -852,7 +852,7 @@ function createApplicationAt(dstpath) {
                     dbPass = '';
                     dbPort = 6379;
                     _.extend(pkgProject.dependencies, {
-                        redis: '^4.6.0'
+                        redis: '^6.4.0'
                     });
                     break;
                 case 'nano':
@@ -867,7 +867,7 @@ function createApplicationAt(dstpath) {
                     dbDriver = 'postgres';
                     dbPort = 5432;
                     _.extend(pkgProject.dependencies, {
-                        pg: '^8.11.3'
+                        pg: '^8.23.1'
                     });
                     break;
                 case 'firebird':
@@ -875,14 +875,14 @@ function createApplicationAt(dstpath) {
                     dbPort = '';
                     dbBase = 'test.fdb';
                     _.extend(pkgProject.dependencies, {
-                        'node-firebird': '^1.1.9'
+                        'node-firebird': '^2.27.1'
                     });
                     break;
                 case 'neo4j':
                     dbDriver = 'neo4j';
                     dbPort = 7474;
                     _.extend(pkgProject.dependencies, {
-                        'neo4j-driver': '^5.28.3'
+                        'neo4j-driver': '^6.3.2'
                     });
                     break;
                 case 'riak':
@@ -898,7 +898,7 @@ function createApplicationAt(dstpath) {
                     // the caminte rethinkdb adapter also requires these drivers
                     _.extend(pkgProject.dependencies, {
                         rethinkdb: '^2.4.0',
-                        moment: '^2.30.1',
+                        moment: '^2.31.0',
                         async: '^3.2.5',
                         'generic-pool': '^3.9.0'
                     });
@@ -908,7 +908,7 @@ function createApplicationAt(dstpath) {
                     dbDriver = 'arango';
                     dbPort = 8529;
                     _.extend(pkgProject.dependencies, {
-                        arangojs: '^8.6.0'
+                        arangojs: '^10.7.0'
                     });
                     break;
                 case 'mongo':
@@ -916,28 +916,28 @@ function createApplicationAt(dstpath) {
                     dbDriver = 'mongodb';
                     dbPort = 27017;
                     _.extend(pkgProject.dependencies, {
-                        mongodb: '^6.10.0'
+                        mongodb: '^7.10.0'
                     });
                     break;
                 case 'mongoose':
                     dbDriver = 'mongoose';
                     dbPort = 27017;
                     _.extend(pkgProject.dependencies, {
-                        mongoose: '^8.8.0'
+                        mongoose: '^9.13.4'
                     });
                     break;
                 case 'cassandra':
                     dbDriver = 'cassandra';
                     dbPort = 9042;
                     _.extend(pkgProject.dependencies, {
-                        'cassandra-driver': '^4.6.0'
+                        'cassandra-driver': '^4.10.0'
                     });
                     break;
                 case 'couchbase':
                     dbDriver = 'couchbase';
                     dbPort = 8091;
                     _.extend(pkgProject.dependencies, {
-                        couchbase: '^4.6.0'
+                        couchbase: '^4.8.0'
                     });
                     break;
                 case 'tingodb':
@@ -959,7 +959,7 @@ function createApplicationAt(dstpath) {
                     dbBase = './db/test.db';
                     mkdir(dstpath + '/db');
                     _.extend(pkgProject.dependencies, {
-                        sqlite3: '^5.1.7'
+                        sqlite3: '^6.0.1'
                     });
                     break;
                 default:

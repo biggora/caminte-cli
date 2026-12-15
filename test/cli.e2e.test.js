@@ -483,8 +483,8 @@ describe('caminte CLI end-to-end', function () {
 
             var pkgOut = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
             // modern runtime deps
-            assert.strictEqual(pkgOut.dependencies.caminte, '^0.4.1');
-            assert.strictEqual(pkgOut.dependencies.sqlite3, '^5.1.7');
+            assert.strictEqual(pkgOut.dependencies.caminte, '^1.0.0');
+            assert.strictEqual(pkgOut.dependencies.sqlite3, '^6.0.1');
             assert.ok(pkgOut.dependencies.underscore, 'underscore missing');
             // modern dev deps
             assert.strictEqual(pkgOut.devDependencies.mocha, '^10.7.0');
@@ -519,20 +519,20 @@ describe('caminte CLI end-to-end', function () {
 
         it('aligns adapter dependencies with the modern drivers', function () {
             var cases = [
-                ['mysql', 'mysql2', '^3.11.0'],
-                ['mariadb', 'mysql2', '^3.11.0'],
-                ['postgres', 'pg', '^8.11.3'],
-                ['mongo', 'mongodb', '^6.10.0'],
-                ['mongoose', 'mongoose', '^8.8.0'],
-                ['redis', 'redis', '^4.6.0'],
-                ['neo4j', 'neo4j-driver', '^5.28.3'],
+                ['mysql', 'mysql2', '^3.26.6'],
+                ['mariadb', 'mysql2', '^3.26.6'],
+                ['postgres', 'pg', '^8.23.1'],
+                ['mongo', 'mongodb', '^7.10.0'],
+                ['mongoose', 'mongoose', '^9.13.4'],
+                ['redis', 'redis', '^6.4.0'],
+                ['neo4j', 'neo4j-driver', '^6.3.2'],
                 ['nano', 'nano', '^10.1.4'],
                 ['couchdb', 'nano', '^10.1.4'],
-                ['arango', 'arangojs', '^8.6.0'],
+                ['arango', 'arangojs', '^10.7.0'],
                 ['rethinkdb', 'rethinkdb', '^2.4.0'],
-                ['firebird', 'node-firebird', '^1.1.9'],
-                ['cassandra', 'cassandra-driver', '^4.6.0'],
-                ['couchbase', 'couchbase', '^4.6.0'],
+                ['firebird', 'node-firebird', '^2.27.1'],
+                ['cassandra', 'cassandra-driver', '^4.10.0'],
+                ['couchbase', 'couchbase', '^4.8.0'],
                 ['tingodb', 'tingodb', '^0.6.1']
             ];
             cases.forEach(function (testCase) {
