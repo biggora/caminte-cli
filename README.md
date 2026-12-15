@@ -52,6 +52,9 @@ A field is `name:type:default`; the type and the default are optional.
 | `json` | `schema.Json` |
 | `date` | `schema.Date` |
 
+A type that is not in the table is not refused: the property is a
+string, as with no type at all (`password:hash` makes a string column).
+
 A default that is a number (`0`, `3.5`) or `true` / `false` is written as
 it is; anything else is written as the string it is. With `--json-schema`
 a fourth part, `nullable`, lets a property be `null`:
