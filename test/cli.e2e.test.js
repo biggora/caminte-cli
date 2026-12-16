@@ -204,19 +204,15 @@ describe('caminte CLI end-to-end', function () {
             assert.ok(content.indexOf('name : { type : schema.String, default : "todo" }') !== -1,
                 'a word that is not a number or a boolean has to be quoted:\n' + content);
 
-            // the model defines and instantiates: a bare `todo` was a
-            // ReferenceError on the first `new Task()`. The caminte the
-            // repository depends on is the published 0.4.1, which does not
-            // run on Node.js 24 (`util.isError` is gone there)
-            if (Number(process.versions.node.split('.')[0]) < 24) {
-                var caminte = require('caminte');
-                var Task = require(modelFile)(new caminte.Schema('memory'));
-                var blank = new Task();
-                assert.strictEqual(blank.name, 'todo');
-                assert.strictEqual(blank.active, true);
-                assert.strictEqual(blank.priority, 0);
-                assert.strictEqual(blank.ratio, 3.5);
-            }
+            // Instantiate on every supported test runtime: a bare `todo`
+            // would be a ReferenceError on the first `new Task()`.
+            var caminte = require('caminte');
+            var Task = require(modelFile)(new caminte.Schema('memory'));
+            var blank = new Task();
+            assert.strictEqual(blank.name, 'todo');
+            assert.strictEqual(blank.active, true);
+            assert.strictEqual(blank.priority, 0);
+            assert.strictEqual(blank.ratio, 3.5);
         });
     });
 

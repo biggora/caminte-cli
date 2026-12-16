@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-16
+
+- Include contribution documentation in npm archives and repository agent
+  instructions; run generated model-default assertions on Node 24 as well.
+
 - Document generated model/schema access, awaited initialization and shutdown;
   run the installed README lifecycle example through generated loaders/routes
   in the clean archive consumer check.

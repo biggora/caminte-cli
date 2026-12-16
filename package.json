@@ -2,7 +2,7 @@
     "name": "caminte-cli",
     "description": "CLI tool for CaminteJS cross-database ORM — scaffold project structure, models, Express REST routes, tests, SQL dump parsing, OpenAPI/Swagger specs, JSON Schema, TypeScript, and ESM",
     "homepage": "http://gordejev.lv/",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "license": "MIT",
     "repository": {
         "type": "git",
