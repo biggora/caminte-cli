@@ -10,6 +10,15 @@ those files to an existing project. To generate a complete Express 5
 application, use [caminte-generator](https://github.com/biggora/caminte-generator)
 and its `cjs-rest` command instead.
 
+## Usage examples
+
+[caminte-examples](https://github.com/biggora/caminte-examples) provides runnable
+applications and usage recipes for the CaminteJS ecosystem. Start with the
+[existing Express project recipe](https://github.com/biggora/caminte-examples/blob/main/docs/recipes/caminte-cli.md):
+generate a model and routes with `caminte`, mount the router, await schema
+initialization and disconnect during shutdown. The recipe includes a complete
+server entry point and explains the generated files.
+
 ## Installation
 
     $ npm install -g caminte-cli
