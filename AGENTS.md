@@ -53,6 +53,9 @@ No database server is needed for the repository's normal test suite.
   Keep the security suite covering those paths.
 - Templates use `_.template`; preserve input sanitization.
 - Preserve `--dry-run`: no files, directories, package edits or installations.
+- Keep the README's complete lifecycle example executable. The archive check
+  runs that installed example through generated models.init(app), awaits
+  autoupdate, checks CRUD/HTTP and disconnect, and rejects child stderr.
 - Document noninteractive commands using explicit options; do not add
   `--force` to a recipe unless overwriting existing files is intended.
 - `--init` requires a project `package.json` and invokes `npm install`.
@@ -68,3 +71,6 @@ No database server is needed for the repository's normal test suite.
   dependency is the version selected by `package-lock.json`.
 
 Historical results are in [the baseline](./docs/maintenance/baseline-2026-12-16.md).
+The complete generated initialization/CRUD/shutdown recipe is in README;
+[the lifecycle follow-up](./docs/maintenance/generated-lifecycle-2026-12-16.md)
+records its archive-consumer validation.

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Document generated model/schema access, awaited initialization and shutdown;
+  run the installed README lifecycle example through generated loaders/routes
+  in the clean archive consumer check.
+
 - Fix `--init` for minimal package.json files without dependencies or scripts,
   preserving dry-run previews without file writes or npm installation.
 

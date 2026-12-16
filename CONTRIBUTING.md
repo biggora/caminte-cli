@@ -64,7 +64,13 @@ From a source checkout, run `node scripts/check-package.js`. It installs a
 real archive into a new temporary project, checks documentation and links,
 checks the installed `caminte` command, initializes SQLite scaffolding in
 a project with a minimal package.json (including a dry-run preview), and
-loads a generated model for a real database operation. It uses normal npm
+generates a User model/router and installs Express. It extracts the complete
+initialization/shutdown example from the installed README and executes it through
+the generated models.js, database.js and relations loader without editing them.
+The example waits for autoupdate, asserts create/read/update/delete and an HTTP
+read through the generated router, closes the server and disconnects the schema.
+The child must exit naturally with status zero and empty stderr; the generated
+SQLite file must exist. It uses normal npm
 dependencies, not a local core override, and needs network access and a
 working native SQLite installation. CI and publishing run this check.
 Successful temporary projects are removed; failures retain the project and

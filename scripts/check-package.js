@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const documentation = [
     'README.md',
@@ -102,27 +102,28 @@ async function check() {
     assert.equal(JSON.parse(fs.readFileSync(path.join(project, 'package.json'))).caminte.adapter, 'sqlite3');
     assert.equal(JSON.parse(fs.readFileSync(path.join(project, 'package.json'))).scripts.test, 'mocha -r should -R spec');
     assert.equal(require(path.join(project, 'database.js')).development.driver, 'sqlite3');
-    node([executable, '--model', 'User', 'name', 'active:bool'], project);
+    for (const dependency of ['caminte', 'sqlite3', 'underscore']) {
+        assert.ok(!fs.lstatSync(path.join(project, 'node_modules', dependency)).isSymbolicLink(),
+            'Initialization must install the application dependency: ' + dependency);
+    }
+    node([executable, '--model', 'User', 'name', 'email', 'active:bool'], project);
+    node([executable, '--route', 'User'], project);
+    install(['express@^5.0.1'], project);
     assert.ok(fs.existsSync(path.join(project, 'models.js')));
     assert.ok(fs.existsSync(path.join(project, 'database.js')));
+    assert.ok(fs.existsSync(path.join(project, 'routes/users.js')));
     node(['--check', 'models/UserModel.js'], project);
-    fs.writeFileSync(path.join(project, 'check.cjs'), `
-const assert = require('node:assert/strict');
-const { Schema } = require('caminte');
-async function main() {
-    const schema = new Schema('sqlite3', { database: ':memory:' });
-    try {
-        const User = require('./models/UserModel')(schema);
-        await schema.autoupdate();
-        const user = await User.create({ name: 'Ada', active: true });
-        assert.equal((await User.findById(user.id)).name, 'Ada');
-    } finally {
-        await schema.disconnect();
-    }
-}
-main().catch(error => { console.error(error); process.exitCode = 1; });
-`);
-    node(['check.cjs'], project);
+    const readme = fs.readFileSync(path.join(installed, 'README.md'), 'utf8');
+    const lifecycle = readme.match(/### Generated initialization and shutdown\r?\n[\s\S]*?```javascript\r?\n([\s\S]*?)```/);
+    assert.ok(lifecycle, 'Installed README must contain the complete lifecycle example');
+    fs.writeFileSync(path.join(project, 'lifecycle.cjs'), lifecycle[1]);
+    const execution = spawnSync(process.execPath, ['lifecycle.cjs'], {
+        cwd: project, env, encoding: 'utf8', timeout: 30000
+    });
+    assert.equal(execution.status, 0, execution.stdout + execution.stderr);
+    assert.equal(execution.stderr, '', 'Generated lifecycle must not hide database errors');
+    assert.match(execution.stdout, /Generated lifecycle passed\./);
+    assert.ok(fs.statSync(path.join(project, 'db/test.db')).size > 0);
     console.log('Generated project uses caminte@' +
         JSON.parse(fs.readFileSync(path.join(project, 'node_modules/caminte/package.json'))).version);
 }
@@ -131,7 +132,7 @@ check().then(() => {
     // Only remove the newly created directory directly inside the resolved temp directory.
     assert.equal(path.dirname(fs.realpathSync(temporary)), temporaryBase);
     assert.ok(path.basename(temporary).startsWith(pkg.name + '-package-'));
-    fs.rmSync(temporary, { recursive: true, force: true });
+    fs.rmSync(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     console.log('Archive installation, documentation and consumer checks passed.');
 }).catch(error => {
     console.error(error);

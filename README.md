@@ -132,12 +132,98 @@ npm init -y
 caminte --init --adapter sqlite3
 npm install express
 caminte --model User name email active:bool
+caminte --route User
 ```
 
 The CLI writes scaffolding; your application still mounts and runs the
 generated routes. Review generated database settings before starting it.
 Use `--dry-run` to preview a command, and reserve `--force` for intentional
 overwrites. TypeScript/ESM generation needs a suitable build or loader.
+
+### Generated initialization and shutdown
+
+After the commands above, save this as `lifecycle.cjs` in the project root and
+run `node lifecycle.cjs` from that directory. It uses Express, the generated
+`models.js`, `database.js`, `models/UserModel.js`, `models/relations.js` and
+`routes/users.js` unchanged. The SQLite file is `./db/test.db`; this example
+uses the generated development configuration and deletes only the row it creates.
+
+`models.init(app)` returns the app synchronously, with models at
+`app.models.User`. The loader also exposes `caminte.schema` and
+`caminte.model('User')`. Requiring the loader opens its schema; call init once
+for this application. It does not return a readiness promise.
+
+Keep `AUTOUPDATE` unset when explicitly awaiting migrations. Any nonempty
+value, including `"false"` or `"0"`, starts the loader's asynchronous autoupdate
+without waiting for it. The example disables that path, awaits autoupdate
+after registering all models/relations, and only then runs queries or listens.
+`autoupdate()` changes tables according to the selected adapter; review the
+migration before using this pattern on an existing production database.
+
+```javascript
+'use strict';
+
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const express = require('express');
+const caminte = require('caminte');
+
+process.env.NODE_ENV = 'development';
+delete process.env.AUTOUPDATE;
+const app = express();
+const models = require('./models');
+const schema = caminte.schema;
+
+async function main() {
+    let server;
+    try {
+        models.init(app);
+        const User = app.models.User;
+        assert.strictEqual(caminte.model('User'), User);
+        await schema.autoupdate();
+
+        const created = await User.create({ name: 'Ada', email: 'ada@example.test', active: true });
+        const found = await User.findById(created.id);
+        assert.equal(found.name, 'Ada');
+        assert.equal(Number(found.active), 1); // SQLite can return booleans as 0/1.
+        await found.updateAttributes({ name: 'Ada updated', active: false });
+        const updated = await User.findById(created.id);
+        assert.equal(updated.name, 'Ada updated');
+        assert.equal(Number(updated.active), 0);
+
+        app.use(express.json());
+        app.use('/users', require('./routes/users'));
+        server = app.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        const response = await fetch('http://127.0.0.1:' + server.address().port + '/users/' + created.id,
+            { headers: { Connection: 'close' } });
+        assert.equal(response.status, 200);
+        assert.equal((await response.json()).name, 'Ada updated');
+
+        await updated.destroy();
+        assert.equal(await User.findById(created.id), null);
+    } finally {
+        try {
+            if (server) {
+                await new Promise((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
+            }
+        } finally {
+            await schema.disconnect();
+        }
+    }
+}
+
+main().then(() => console.log('Generated lifecycle passed.')).catch(err => {
+    console.error(err);
+    process.exitCode = 1;
+});
+```
+
+The success message follows CRUD, an HTTP read through the generated router,
+and the awaited disconnect. The process exits naturally. In a long-running
+application, keep the same startup order; on shutdown, stop accepting requests
+and let active requests finish with `server.close()` before disconnecting the
+schema. Do not initialize a second schema just to access the generated models.
 
 ### Create structure:
 
