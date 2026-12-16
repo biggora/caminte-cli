@@ -74,3 +74,5 @@ Historical results are in [the baseline](./docs/maintenance/baseline-2026-12-16.
 The complete generated initialization/CRUD/shutdown recipe is in README;
 [the lifecycle follow-up](./docs/maintenance/generated-lifecycle-2026-12-16.md)
 records its archive-consumer validation.
+The subsequent clean-clone execution without implementation reads is recorded
+in [the documentation-only recheck](./docs/maintenance/docs-only-recheck-2026-12-16.md).
