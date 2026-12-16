@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Derive Node adapter names, aliases, driver dependencies and help from a
+  bundled snapshot of the caminte registry, with an explicit sync script and
+  CI drift check. Preserve existing commands and driver version ranges.
+- Accept core aliases case-insensitively and write canonical adapter names
+  into generated configuration, including `postgresql` and `arangodb`.
+- Test alias generation, registry synchronization and installed npm archives.
+- Include all Node adapters in interactive selection, retain legacy `maria`,
+  recognize `memory` without a warning, and omit obsolete RethinkDB extras.
+- Use the Neo4j driver's Bolt port (7687) in new configuration.
+
 ## [2.0.0] - 2026-12-15
 
 Major modernized release (previous release on npm was `1.3.1` from 2017-01-22). Everything below comes after it.

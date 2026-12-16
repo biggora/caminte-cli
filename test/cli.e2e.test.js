@@ -137,6 +137,13 @@ describe('caminte CLI end-to-end', function () {
     });
 
     describe('basics', function () {
+        it('lists core names, aliases and drivers in help', function () {
+            var help = runCli(['--help']);
+            ['postgresql', 'arangodb', 'mysqldb', 'sqlite', 'couch', 'rethink', 'maria', 'mysql2', 'riak-js'].forEach(function (name) {
+                assert.ok(help.stdout.includes(name), name + ' missing from help');
+            });
+            assert.match(help.stdout, /http.*browser/i);
+        });
         it('--version prints the package version and exits 0', function () {
             var res = runCli(['--version']);
             assert.strictEqual(res.status, 0, res.stderr);
@@ -371,17 +378,19 @@ describe('caminte CLI end-to-end', function () {
             assert.ok(!fs.existsSync(path.join(dir, 'swagger.json')), 'swagger.json must not exist');
         });
 
-        it('does not run npm install for --init', function () {
-            var dir = makeProject({ 'package.json': MINIMAL_PKG });
-            var before = fs.readFileSync(path.join(dir, 'package.json'), 'utf8');
-            var res = runCli(['--init', '--adapter', 'sqlite3', '--dry-run', '-f'], { cwd: dir });
-            assert.strictEqual(res.status, 0, res.stderr);
-            assert.ok(res.stdout.indexOf('[dry-run] would run') !== -1, 'npm install must be skipped: ' + res.stdout);
-            assert.ok(res.stdout.indexOf('npm install') !== -1, res.stdout);
-            assert.strictEqual(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'), before,
-                'package.json must not be modified');
-            assert.ok(!fs.existsSync(path.join(dir, 'models.js')), 'models.js must not exist');
-            assert.ok(!fs.existsSync(path.join(dir, 'database.js')), 'database.js must not exist');
+        ['sqlite3', 'POSTGRESQL'].forEach(function (adapter) {
+            it('does not run npm install or change files for --init --dry-run with ' + adapter, function () {
+                var dir = makeProject({ 'package.json': MINIMAL_PKG });
+                var before = fs.readFileSync(path.join(dir, 'package.json'), 'utf8');
+                var res = runCli(['--init', '--adapter', adapter, '--dry-run', '-f'], { cwd: dir });
+                assert.strictEqual(res.status, 0, res.stderr);
+                assert.ok(res.stdout.indexOf('[dry-run] would run') !== -1, 'npm install must be skipped: ' + res.stdout);
+                assert.ok(res.stdout.indexOf('npm install') !== -1, res.stdout);
+                assert.strictEqual(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'), before,
+                    'package.json must not be modified');
+                assert.ok(!fs.existsSync(path.join(dir, 'models.js')), 'models.js must not exist');
+                assert.ok(!fs.existsSync(path.join(dir, 'database.js')), 'database.js must not exist');
+            });
         });
     });
 
@@ -548,6 +557,59 @@ describe('caminte CLI end-to-end', function () {
                 var pkgOut = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
                 assert.strictEqual(pkgOut.dependencies[dep], version,
                     adapter + ' must scaffold ' + dep + '@' + version + ', got: ' + JSON.stringify(pkgOut.dependencies));
+            });
+        });
+
+        [
+            ['POSTGRESQL', 'postgres', 'pg'], ['ARANGODB', 'arango', 'arangojs'],
+            ['mysqldb', 'mysql', 'mysql2'], ['maria', 'mysql', 'mysql2'],
+            ['SQLITE', 'sqlite3', 'sqlite3'], ['couch', 'nano', 'nano'],
+            ['rethink', 'rethinkdb', 'rethinkdb'], ['memory', 'memory', null],
+            ['riak', 'riak', 'riak-js']
+        ].forEach(function (entry) {
+            it('initializes canonical configuration for ' + entry[0], function () {
+                var dir = makeProject({ 'package.json': MINIMAL_PKG });
+                var stub = makeNpmStub(dir);
+                var env = Object.assign({}, process.env);
+                env.PATH = stub + path.delimiter + env.PATH;
+                env.Path = stub + path.delimiter + (env.Path || env.PATH);
+                var res = runCli(['--init', '--adapter', entry[0], '-f'], { cwd: dir, env: env });
+                assert.equal(res.status, 0, res.stderr);
+                var out = JSON.parse(fs.readFileSync(path.join(dir, 'package.json')));
+                assert.equal(out.caminte.adapter, entry[1]);
+                assert.equal(require(path.join(dir, 'database.js')).development.driver, entry[1]);
+                if (entry[2]) { assert.ok(out.dependencies[entry[2]]); }
+                else { assert.deepEqual(Object.keys(out.dependencies).sort(), ['caminte', 'underscore']); }
+                assert.ok(!res.stdout.includes('unknown adapter'), res.stdout);
+                if (entry[1] === 'rethinkdb') {
+                    ['moment', 'async', 'generic-pool'].forEach(function (name) { assert.equal(out.dependencies[name], undefined); });
+                }
+            });
+        });
+
+        it('normalizes the adapter stored in package.json before the command default', function () {
+            var pkg = JSON.parse(MINIMAL_PKG);
+            pkg.caminte = { adapter: 'POSTGRESQL' };
+            var dir = makeProject({ 'package.json': JSON.stringify(pkg) });
+            var stub = makeNpmStub(dir);
+            var env = Object.assign({}, process.env, { PATH: stub + path.delimiter + process.env.PATH });
+            env.Path = env.PATH;
+            assert.equal(runCli(['--init', '-f'], { cwd: dir, env: env }).status, 0);
+            assert.equal(require(path.join(dir, 'database.js')).development.driver, 'postgres');
+        });
+
+        ['custom-adapter', 'http'].forEach(function (adapter) {
+            it('preserves warning-only initialization for ' + adapter, function () {
+                var dir = makeProject({ 'package.json': MINIMAL_PKG });
+                var stub = makeNpmStub(dir);
+                var env = Object.assign({}, process.env, { PATH: stub + path.delimiter + process.env.PATH });
+                env.Path = env.PATH;
+                var res = runCli(['--init', '--adapter', adapter, '-f'], { cwd: dir, env: env });
+                assert.equal(res.status, 0, res.stderr);
+                assert.match(res.stdout, adapter === 'http' ? /browser-only/ : /unknown adapter/);
+                assert.equal(require(path.join(dir, 'database.js')).development.driver, adapter);
+                var dependencies = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'))).dependencies;
+                assert.deepEqual(Object.keys(dependencies).sort(), ['caminte', 'underscore']);
             });
         });
 

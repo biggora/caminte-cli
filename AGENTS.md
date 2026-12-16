@@ -15,7 +15,9 @@ Both packages also register `cjs`; use their distinct executable names.
 
 | Task | Files |
 |------|-------|
-| Options, actions, adapter-to-driver mapping and file writes | `bin/caminte` |
+| Options, actions, connection defaults and file writes | `bin/caminte` |
+| Names, aliases, drivers and help | `lib/adapters.js`, `lib/adapter-registry.json`, `lib/driver-versions.json` |
+| Core registry synchronization and tests | `scripts/sync-adapters.js`, `test/adapters.test.js` |
 | Validate names, paths and template inputs | `lib/validator.js` |
 | Parse SQL dumps | `lib/sqlparser.js` |
 | Generate OpenAPI | `lib/swagger.js` |
@@ -51,9 +53,12 @@ No database server is needed for the repository's normal test suite.
   `--force` to a recipe unless overwriting existing files is intended.
 - `--init` requires a project `package.json` and invokes `npm install`.
   Run scaffolding in a temporary project when checking examples.
-- The core's adapter names and this CLI's input aliases are not identical.
-  Check the mapping in `bin/caminte` and generated configuration, not just
-  the package name of a database driver.
+- Sync the registry snapshot from core with `scripts/sync-adapters.js`;
+  see CONTRIBUTING.md. Do not maintain a second alias list in the executable.
+  Version ranges are a separate policy in `lib/driver-versions.json`.
+  Initialization normalizes aliases after applying `package.json` preferences.
+  Keep the CLI-only `maria` alias and unknown external adapter warning path.
+  HTTP is browser-only; interactive selection offers Node adapters.
 - Do not assume a sibling checkout of `caminte` is installed: the default
   dependency is the version selected by `package-lock.json`.
 

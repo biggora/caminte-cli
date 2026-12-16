@@ -26,7 +26,7 @@ is declared by this package; individual database drivers can require newer Node.
     -V, --version                             output the version number
     -i, --init                                create structure and config
     -I, --interactive                         launch interactive mode
-    -a, --adapter [name]                      database adapter (mysql|redis|etc...)
+    -a, --adapter [name]                      database adapter (see adapter list in --help)
     -m, --model <modelname> [fields]          create data model
     -r, --route <routename>                   create data routes
     -c, --crud  <crudname> [fields]           create model and route
@@ -71,28 +71,31 @@ goes into its `package.json`:
 
 | Adapter | Driver |
 |---------|--------|
-| `sqlite3` (the default) | `sqlite3`; the database is `./db/test.db` |
-| `mysql`, `mariadb` (prefer these over the CLI-only `maria` input) | `mysql2` |
-| `postgres` | `pg` |
+| `sqlite3` (the default), `sqlite` | `sqlite3`; the database is `./db/test.db` |
+| `mysql`, `mysqldb`, `mariadb`, legacy `maria` | `mysql2` |
+| `postgres`, `postgresql` | `pg` |
 | `redis` | `redis` |
 | `mongodb`, `mongo` | `mongodb` |
 | `mongoose` | `mongoose` |
-| `nano`, `couchdb` | `nano` |
+| `nano`, `couchdb`, `couch` | `nano` |
 | `neo4j` | `neo4j-driver` |
-| `arango` (prefer this over the CLI-only `arangodb` input) | `arangojs` |
-| `rethinkdb` | `rethinkdb` (and `moment`, `async`, `generic-pool`) |
+| `arango`, `arangodb` | `arangojs` |
+| `rethinkdb`, `rethink` | `rethinkdb` |
 | `cassandra` | `cassandra-driver` |
 | `couchbase` | `couchbase` |
 | `firebird` | `node-firebird` |
 | `tingodb` | `tingodb`; the database is `./db/test` |
 | `riak` | `riak-js` |
+| `memory` | No extra driver |
 
-Any other name is accepted with a warning: the driver is then yours to add.
-Prefer the core's canonical names, especially `mysql`, `postgres` and `arango`.
-Recognizing `maria` or `arangodb` when adding a driver dependency does not
-make those names valid core aliases: inspect `database.js` after generation.
-`memory` needs no external driver, although this CLI currently warns about
-it through the same fallback path as unknown names.
+Names and aliases are case-insensitive. Initialization writes canonical names
+to `package.json` and new configuration files: `POSTGRESQL` becomes `postgres`,
+`arangodb` becomes `arango`, and `mariadb`/legacy `maria` become `mysql`.
+An existing `package.json`'s `caminte.adapter` still takes precedence.
+Existing configuration files are preserved. `--help` and interactive selection
+use the bundled core registry; interactive choices show canonical Node adapters.
+`http` is browser-only and produces a warning. Unknown external adapter names
+remain accepted with a warning; add their driver dependency manually.
 
 ### Usage with Express
 

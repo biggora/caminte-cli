@@ -15,6 +15,7 @@ var swagger = require('../lib/swagger');
 var sqlparser = require('../lib/sqlparser');
 var inflection = require('../lib/inflection');
 var validator = require('../lib/validator');
+var adapters = require('../lib/adapters');
 var pkg = require('../package.json');
 var version = pkg.version;
 
@@ -29,7 +30,7 @@ program
     .usage('[options] [name] [fields]')
     .option('-i, --init', 'create structure and config')
     .option('-I, --interactive', 'launch interactive mode')
-    .option('-a, --adapter [name]', 'database adapter (mysql|redis|etc...)', 'sqlite3')
+    .option('-a, --adapter [name]', 'database adapter (see adapter list below)', 'sqlite3')
     .option('-m, --model <modelname>', 'create data model')
     .option('-r, --route <routename>', 'create data routes')
     .option('-c, --crud  <crudname>', 'create model and route')
@@ -46,6 +47,7 @@ program
     // declared with .argument(). Commander 13 and newer exits on them as
     // excess arguments unless this is set.
     .allowExcessArguments()
+    .addHelpText('after', adapters.help())
     .parse(process.argv);
 
 // Commander v12: access options via opts()
@@ -790,6 +792,9 @@ function createApplicationAt(dstpath) {
         };
     }
 
+    program.adapter = adapters.canonicalName(program.adapter) || program.adapter;
+    pkgProject.caminte.adapter = program.adapter;
+
     mkdir(dstpath, function () {
 
         async.parallel([
@@ -837,108 +842,56 @@ function createApplicationAt(dstpath) {
                 dbUser = 'test',
                 dbPass = 'test';
 
+            var driverPackage = adapters.adapterPackage(dbDriver);
+            if (driverPackage) {
+                pkgProject.dependencies[driverPackage.npm] = driverPackage.version;
+            }
+
             switch (program.adapter) {
                 case 'mysql':
-                case 'maria':
-                case 'mariadb':
-                    dbDriver = 'mysql';
                     dbPort = 3306;
-                    _.extend(pkgProject.dependencies, {
-                        mysql2: '^3.26.6'
-                    });
                     break;
                 case 'redis':
                     dbUser = '';
                     dbPass = '';
                     dbPort = 6379;
-                    _.extend(pkgProject.dependencies, {
-                        redis: '^6.4.0'
-                    });
                     break;
                 case 'nano':
-                case 'couchdb':
-                    dbDriver = 'nano';
                     dbPort = 5984;
-                    _.extend(pkgProject.dependencies, {
-                        nano: '^10.1.4'
-                    });
                     break;
                 case 'postgres':
-                    dbDriver = 'postgres';
                     dbPort = 5432;
-                    _.extend(pkgProject.dependencies, {
-                        pg: '^8.23.1'
-                    });
                     break;
                 case 'firebird':
-                    dbDriver = 'firebird';
                     dbPort = '';
                     dbBase = 'test.fdb';
-                    _.extend(pkgProject.dependencies, {
-                        'node-firebird': '^2.27.1'
-                    });
                     break;
                 case 'neo4j':
-                    dbDriver = 'neo4j';
-                    dbPort = 7474;
-                    _.extend(pkgProject.dependencies, {
-                        'neo4j-driver': '^6.3.2'
-                    });
+                    dbPort = 7687;
                     break;
                 case 'riak':
-                    dbDriver = 'riak';
                     dbPort = 8098;
-                    _.extend(pkgProject.dependencies, {
-                        'riak-js': '>= 1.0.0'
-                    });
                     break;
                 case 'rethinkdb':
-                    dbDriver = 'rethinkdb';
                     dbPort = 28015;
-                    // the caminte rethinkdb adapter also requires these drivers
-                    _.extend(pkgProject.dependencies, {
-                        rethinkdb: '^2.4.0',
-                        moment: '^2.31.0',
-                        async: '^3.2.5',
-                        'generic-pool': '^3.9.0'
-                    });
                     break;
                 case 'arango':
-                case 'arangodb':
-                    dbDriver = 'arango';
                     dbPort = 8529;
-                    _.extend(pkgProject.dependencies, {
-                        arangojs: '^10.7.0'
-                    });
                     break;
-                case 'mongo':
                 case 'mongodb':
-                    dbDriver = 'mongodb';
                     dbPort = 27017;
-                    _.extend(pkgProject.dependencies, {
-                        mongodb: '^7.10.0'
-                    });
                     break;
                 case 'mongoose':
-                    dbDriver = 'mongoose';
                     dbPort = 27017;
-                    _.extend(pkgProject.dependencies, {
-                        mongoose: '^9.13.4'
-                    });
                     break;
                 case 'cassandra':
-                    dbDriver = 'cassandra';
                     dbPort = 9042;
-                    _.extend(pkgProject.dependencies, {
-                        'cassandra-driver': '^4.10.0'
-                    });
                     break;
                 case 'couchbase':
-                    dbDriver = 'couchbase';
                     dbPort = 8091;
-                    _.extend(pkgProject.dependencies, {
-                        couchbase: '^4.8.0'
-                    });
+                    break;
+                case 'memory':
+                    dbHost = dbPort = dbUser = dbPass = '';
                     break;
                 case 'tingodb':
                     dbHost = '';
@@ -947,9 +900,6 @@ function createApplicationAt(dstpath) {
                     dbPass = '';
                     dbBase = './db/test';
                     mkdir(dstpath + 'db');
-                    _.extend(pkgProject.dependencies, {
-                        tingodb: '^0.6.1'
-                    });
                     break;
                 case 'sqlite3':
                     dbHost = '';
@@ -958,9 +908,9 @@ function createApplicationAt(dstpath) {
                     dbPass = '';
                     dbBase = './db/test.db';
                     mkdir(dstpath + '/db');
-                    _.extend(pkgProject.dependencies, {
-                        sqlite3: '^6.0.1'
-                    });
+                    break;
+                case 'http':
+                    console.log('   warning : http is browser-only; choose a Node database adapter');
                     break;
                 default:
                     // Unknown adapter: do not guess a package name or version.
@@ -978,7 +928,7 @@ function createApplicationAt(dstpath) {
                     var mds = fs.readFileSync(__dirname + '/../templates/models.ejs', 'utf-8');
                     var modelsTemplate = _.template(mds);
                     var modelsFileData = modelsTemplate({
-                        driver: program.adapter,
+                        driver: dbDriver,
                         port: dbPort,
                         host: dbHost,
                         database: dbBase,
@@ -992,7 +942,7 @@ function createApplicationAt(dstpath) {
                         var cfg = fs.readFileSync(__dirname + '/../templates/database.ejs', 'utf-8');
                         var cfgTemplate = _.template(cfg);
                         var cfgFileData = cfgTemplate({
-                            driver: program.adapter,
+                            driver: dbDriver,
                             port: dbPort,
                             host: dbHost,
                             database: dbBase,
@@ -1231,18 +1181,9 @@ function handleInteractiveAction(action) {
                     type: 'list',
                     name: 'adapter',
                     message: 'Select database adapter:',
-                    choices: [
-                        'sqlite3',
-                        'mysql',
-                        'postgres',
-                        'mongodb',
-                        'redis',
-                        'nano',
-                        'rethinkdb',
-                        'tingodb',
-                        'neo4j',
-                        'arango'
-                    ],
+                    choices: ['sqlite3'].concat(adapters.adapterNames().filter(function (name) {
+                        return name !== 'sqlite3' && adapters.canonicalName(name) === name;
+                    })),
                     default: 'sqlite3'
                 },
                 {
