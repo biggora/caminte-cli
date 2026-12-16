@@ -42,6 +42,10 @@ No database server is needed for the repository's normal test suite.
 
 ## Change recipes and constraints
 
+- Registry snapshots retain `capabilities` as well as names and drivers.
+  Copy the complete core registry with the sync script; consult the core's
+  generated adapter guide for migration effects and API limitations.
+
 - Keep CommonJS and match the surrounding style.
 - Options and generated-file changes belong in `bin/caminte`, the affected
   template, `test/cli.e2e.test.js`, and README.md.

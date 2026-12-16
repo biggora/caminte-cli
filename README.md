@@ -66,6 +66,11 @@ a fourth part, `nullable`, lets a property be `null`:
 
 ### Adapter
 
+The bundled `lib/adapter-registry.json` includes the core's `capabilities`
+metadata for runtime, transactions, raw queries and migrations. See the
+[core adapter guide](https://github.com/biggora/caminte/blob/master/docs/adapters.md#what-every-adapter-has)
+for the field definitions. Metadata does not change generated application APIs.
+
 `--adapter` names the adapter of the project (`-i`) and the driver that
 goes into its `package.json`:
 
