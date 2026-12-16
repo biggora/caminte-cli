@@ -65,6 +65,7 @@
         "bin/",
         "lib/",
         "templates/",
+        "CONTRIBUTING.md",
         "CHANGELOG.md"
     ],
     "engines": {

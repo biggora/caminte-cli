@@ -1,7 +1,8 @@
 # Contributing to caminte-cli
 
-caminte-cli is its own repository, next to `caminte`, `caminte-generator` and
-`connect-caminte`.
+caminte-cli is an independent repository; no sibling checkout is required.
+See [AGENTS.md](https://github.com/biggora/caminte-cli/blob/master/AGENTS.md) for a file map and change recipes. Use `caminte`
+for this tool and `cjs-rest` for caminte-generator; both still register `cjs`.
 
 ## Getting started
 
@@ -11,7 +12,7 @@ Node.js 18 or newer) and npm.
 ```bash
 git clone https://github.com/biggora/caminte-cli.git
 cd caminte-cli
-npm install
+npm ci
 ```
 
 ## Before you open a pull request
@@ -23,6 +24,52 @@ npm test          # the end-to-end, the parser, the validator and the security t
 
 The tests generate models into a temporary directory and compare them; a
 new option or template gets its test there.
+
+The CLI can invoke npm during initialization. Run examples in temporary
+projects: `--init` requires package.json, writes configuration and installs
+dependencies. `--dry-run` previews without writing or installing; `--force`
+permits intentional overwrites. No database server is needed for `npm test`.
+
+## Published core and local core
+
+Normal `npm ci` installs the core selected by package-lock.json. Verify it
+with `npm ls caminte`; a dependency range alone does not identify the version
+actually tested. No local link is necessary.
+
+To check unreleased core changes separately, run `npm pack --ignore-scripts`
+in that core checkout, then install its archive here:
+
+```bash
+npm install --no-save --package-lock=false "/absolute/path/to/caminte-VERSION.tgz"
+npm ls caminte
+npm test
+```
+
+Replace the archive path with the actual file. Packing avoids inheriting a
+linked checkout's development dependencies. Restore the locked dependency
+with `npm ci`. Label the local-core result separately from the normal result.
+
+## Baseline and archive contents
+
+Record `git rev-parse HEAD`, `node --version` and `npm --version` inside this
+repository; inspect warnings as well as exit codes. The
+[December 2026 baseline](https://github.com/biggora/caminte-cli/blob/master/docs/maintenance/baseline-2026-12-16.md) records the
+original checks, dependency resolution and limitations.
+
+`npm pack --dry-run --json --ignore-scripts` lists the publishable files.
+The package includes templates and this contribution guide; historical
+reports, agent instructions and test tooling remain repository-only.
+
+From a source checkout, run `node scripts/check-package.js`. It installs a
+real archive into a new temporary project, checks documentation and links,
+checks the installed `caminte` command, initializes SQLite scaffolding in
+a project with application dependencies (required by the current initializer), and
+loads a generated model for a real database operation. It uses normal npm
+dependencies, not a local core override, and needs network access and a
+working native SQLite installation. CI and publishing run this check.
+Successful temporary projects are removed; failures retain the project and
+print its path. For a nonstandard npm layout, use
+`npm exec -- node scripts/check-package.js`.
 
 ## Code
 

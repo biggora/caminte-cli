@@ -1,0 +1,60 @@
+# caminte-cli
+
+Scaffolds models, routes, tests and OpenAPI documents inside a Node.js project.
+Use the `caminte` executable. To generate a complete Express application,
+use [caminte-generator](https://github.com/biggora/caminte-generator) instead.
+Both packages also register `cjs`; use their distinct executable names.
+
+## Start here
+
+- [README.md](./README.md): commands, field syntax and generated files.
+- [CONTRIBUTING.md](./CONTRIBUTING.md): setup and test requirements.
+- [Ecosystem guide](https://github.com/biggora/caminte/blob/master/docs/ecosystem.md).
+
+## File map
+
+| Task | Files |
+|------|-------|
+| Options, actions, adapter-to-driver mapping and file writes | `bin/caminte` |
+| Validate names, paths and template inputs | `lib/validator.js` |
+| Parse SQL dumps | `lib/sqlparser.js` |
+| Generate OpenAPI | `lib/swagger.js` |
+| Generated models, loaders, routes and tests | `templates/` |
+| CLI behavior, output files, overwrite and dry-run checks | `test/cli.e2e.test.js` |
+| Input safety | `test/security/input-validation.test.js` |
+| Archive installation and generated consumer project | `scripts/check-package.js` |
+
+## Commands
+
+Use the Node version in `.nvmrc`, inside this repository:
+
+```bash
+npm ci
+npm run lint
+npm test
+```
+
+Tests spawn the CLI and use temporary projects. Some initialization cases
+invoke npm; consult the existing test helpers when reproducing a failure.
+No database server is needed for the repository's normal test suite.
+
+## Change recipes and constraints
+
+- Keep CommonJS and match the surrounding style.
+- Options and generated-file changes belong in `bin/caminte`, the affected
+  template, `test/cli.e2e.test.js`, and README.md.
+- Inputs reaching paths or generated source go through `lib/validator.js`.
+  Keep the security suite covering those paths.
+- Templates use `_.template`; preserve input sanitization.
+- Preserve `--dry-run`: no files, directories, package edits or installations.
+- Document noninteractive commands using explicit options; do not add
+  `--force` to a recipe unless overwriting existing files is intended.
+- `--init` requires a project `package.json` and invokes `npm install`.
+  Run scaffolding in a temporary project when checking examples.
+- The core's adapter names and this CLI's input aliases are not identical.
+  Check the mapping in `bin/caminte` and generated configuration, not just
+  the package name of a database driver.
+- Do not assume a sibling checkout of `caminte` is installed: the default
+  dependency is the version selected by `package-lock.json`.
+
+Historical results are in [the baseline](./docs/maintenance/baseline-2026-12-16.md).

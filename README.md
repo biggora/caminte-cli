@@ -1,16 +1,20 @@
 [![CI](https://github.com/biggora/caminte-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/biggora/caminte-cli/actions/workflows/ci.yml)
 [![NPM version](https://badge.fury.io/js/caminte-cli.svg)](https://www.npmjs.com/package/caminte-cli)
-## CaminteJS CLI
+# CaminteJS CLI
 
-  Command line interface for [CaminteJS](https://github.com/biggora/caminte) Cross-db ORM:
-  it writes the structure of a project, the models, the routes of a REST
-  API, and an OpenAPI document of the models.
+Scaffolding for projects using the [CaminteJS ORM](https://github.com/biggora/caminte):
+models, routes, tests and OpenAPI documents. Use this package when adding
+those files to an existing project. To generate a complete Express 5
+application, use [caminte-generator](https://github.com/biggora/caminte-generator)
+and its `cjs-rest` command instead.
 
 ## Installation
 
     $ npm install -g caminte-cli
 
-The commands are `caminte` and `cjs`. Node.js 18 or newer is needed.
+Use `caminte` in commands and automation. The legacy alias `cjs` remains
+available, but is also registered by caminte-generator. Node.js 18 or newer
+is declared by this package; individual database drivers can require newer Node.
 
 ### Options
 
@@ -68,14 +72,14 @@ goes into its `package.json`:
 | Adapter | Driver |
 |---------|--------|
 | `sqlite3` (the default) | `sqlite3`; the database is `./db/test.db` |
-| `mysql`, `mariadb`, `maria` | `mysql2` |
+| `mysql`, `mariadb` (prefer these over the CLI-only `maria` input) | `mysql2` |
 | `postgres` | `pg` |
 | `redis` | `redis` |
 | `mongodb`, `mongo` | `mongodb` |
 | `mongoose` | `mongoose` |
 | `nano`, `couchdb` | `nano` |
 | `neo4j` | `neo4j-driver` |
-| `arango`, `arangodb` | `arangojs` |
+| `arango` (prefer this over the CLI-only `arangodb` input) | `arangojs` |
 | `rethinkdb` | `rethinkdb` (and `moment`, `async`, `generic-pool`) |
 | `cassandra` | `cassandra-driver` |
 | `couchbase` | `couchbase` |
@@ -84,6 +88,11 @@ goes into its `package.json`:
 | `riak` | `riak-js` |
 
 Any other name is accepted with a warning: the driver is then yours to add.
+Prefer the core's canonical names, especially `mysql`, `postgres` and `arango`.
+Recognizing `maria` or `arangodb` when adding a driver dependency does not
+make those names valid core aliases: inspect `database.js` after generation.
+`memory` needs no external driver, although this CLI currently warns about
+it through the same fallback path as unknown names.
 
 ### Usage with Express
 
@@ -97,8 +106,29 @@ Any other name is accepted with a warning: the driver is then yours to add.
 ## Quick Start
 
 Run the commands in the directory of the project. `--init` needs a
-`package.json` there (`npm init` makes one), and runs `npm install` at the
+`package.json` there (`npm init -y` makes one), and runs `npm install` at the
 end, which `--dry-run` skips.
+
+The current initializer expects a `dependencies` object in package.json.
+Install the application's dependencies first; an otherwise empty file from
+`npm init -y` does not contain that object. Initializing a nonempty directory
+asks for confirmation; use `--force` only when the writes are intended.
+
+For a new scratch project, the full sequence is:
+
+```bash
+mkdir myproject
+cd myproject
+npm init -y
+npm install express
+caminte --init --adapter sqlite3
+caminte --model User name email active:bool
+```
+
+The CLI writes scaffolding; your application still mounts and runs the
+generated routes. Review generated database settings before starting it.
+Use `--dry-run` to preview a command, and reserve `--force` for intentional
+overwrites. TypeScript/ESM generation needs a suitable build or loader.
 
 ### Create structure:
 
@@ -233,7 +263,7 @@ or generated code, and a bad one is refused with a message.
 
 ### CaminteJS ORM db adapters:
     memory, mysql, mariadb, postgres, sqlite3, firebird, mongodb, mongoose, redis,
-    couchdb (nano), couchbase, rethinkdb, neo4j, arango (arangodb), cassandra, tingodb, riak, http
+    nano (CouchDB), couchbase, rethinkdb, neo4j, arango (ArangoDB), cassandra, tingodb, riak, http
 
 <table>
     <tr>
@@ -270,8 +300,9 @@ or generated code, and a bad one is refused with a message.
 
 ## Contributing
 
-The tests, the lint and the way a change is made are in
-[CONTRIBUTING.md](./CONTRIBUTING.md); what changed is in
+The tests, lint, local-core setup and file map are in
+[CONTRIBUTING.md](./CONTRIBUTING.md)
+and [AGENTS.md](https://github.com/biggora/caminte-cli/blob/master/AGENTS.md); what changed is in
 [CHANGELOG.md](./CHANGELOG.md).
 
 ## License
