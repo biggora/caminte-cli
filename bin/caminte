@@ -780,6 +780,13 @@ function createApplicationAt(dstpath) {
 
     var pkgProject = loadPackageJson(dstpath);
 
+    if (!pkgProject.dependencies) {
+        pkgProject.dependencies = {};
+    }
+    if (!pkgProject.scripts) {
+        pkgProject.scripts = {};
+    }
+
     if (pkgProject.caminte) {
         if (pkgProject.caminte.adapter) {
             program.adapter = pkgProject.caminte.adapter;

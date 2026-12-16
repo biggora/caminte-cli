@@ -56,6 +56,7 @@ No database server is needed for the repository's normal test suite.
 - Document noninteractive commands using explicit options; do not add
   `--force` to a recipe unless overwriting existing files is intended.
 - `--init` requires a project `package.json` and invokes `npm install`.
+  Dependency and script sections are optional; initialization adds missing maps.
   Run scaffolding in a temporary project when checking examples.
 - Sync the registry snapshot from core with `scripts/sync-adapters.js`;
   see CONTRIBUTING.md. Do not maintain a second alias list in the executable.

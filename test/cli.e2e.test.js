@@ -107,10 +107,10 @@ function makeNpmStub(projectDir) {
     var stubDir = path.join(projectDir, 'npm-stub');
     fs.mkdirSync(stubDir, { recursive: true });
     // Windows: cmd.exe resolves npm.cmd
-    fs.writeFileSync(path.join(stubDir, 'npm.cmd'), '@echo off\r\nexit /b 0\r\n');
+    fs.writeFileSync(path.join(stubDir, 'npm.cmd'), '@echo off\r\necho %*>"%~dp0npm.invoked"\r\nexit /b 0\r\n');
     // POSIX
     var sh = path.join(stubDir, 'npm');
-    fs.writeFileSync(sh, '#!/bin/sh\nexit 0\n');
+    fs.writeFileSync(sh, '#!/bin/sh\nprintf "%s\\n" "$*" > "$0.invoked"\nexit 0\n');
     try {
         fs.chmodSync(sh, 0o755);
     } catch (e) { /* best effort on Windows */ }
@@ -466,6 +466,68 @@ describe('caminte CLI end-to-end', function () {
     });
 
     describe('--init', function () {
+        [
+            ['empty package', {}],
+            ['metadata only', { name: 'bare-project', version: '1.0.0', private: true }],
+            ['scripts only', { scripts: { start: 'node app.js', test: 'previous-test' } }],
+            ['dependencies only', { dependencies: { express: '^4.21.0', underscore: '^1.13.7' } }],
+            ['devDependencies only', { devDependencies: { typescript: '^5.0.0' } }],
+            ['existing maps', { name: 'existing-project', config: { retained: true },
+                dependencies: { express: '^4.21.0', underscore: '^1.13.7' },
+                devDependencies: { typescript: '^5.0.0' },
+                scripts: { start: 'node app.js', test: 'previous-test' } }]
+        ].forEach(function (entry) {
+            [false, true].forEach(function (dryRun) {
+                it('handles ' + entry[0] + ' during ' + (dryRun ? '--init --dry-run' : '--init'), function () {
+                    var original = JSON.stringify(entry[1], null, 2) + '\n';
+                    var dir = makeProject({ 'package.json': original });
+                    var stubDir = makeNpmStub(dir);
+                    var before = fs.readdirSync(dir).sort();
+                    var stubBefore = fs.readdirSync(stubDir).sort();
+                    var env = Object.assign({}, process.env);
+                    env.PATH = stubDir + path.delimiter + env.PATH;
+                    env.Path = stubDir + path.delimiter + (env.Path || env.PATH);
+                    var args = ['--init', '-f'];
+                    if (dryRun) { args.push('--dry-run'); }
+                    var res = runCli(args, { cwd: dir, env: env });
+                    assert.equal(res.status, 0, res.stdout + res.stderr);
+                    var invocation = path.join(stubDir, 'npm.invoked');
+                    if (dryRun) {
+                        assert.equal(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'), original);
+                        assert.deepEqual(fs.readdirSync(dir).sort(), before);
+                        assert.deepEqual(fs.readdirSync(stubDir).sort(), stubBefore);
+                        assert.equal(fs.existsSync(invocation), false, 'dry-run must not invoke npm');
+                        assert.match(res.stdout, /\[dry-run\] would run.*npm install/);
+                        return;
+                    }
+                    assert.equal(fs.readFileSync(invocation, 'utf8').trim(), 'install --save-dev');
+                    var out = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+                    assert.equal(out.dependencies.caminte, '^1.0.0');
+                    assert.equal(out.dependencies.sqlite3, '^6.0.1');
+                    assert.ok(out.dependencies.underscore);
+                    assert.equal(out.devDependencies.mocha, '^10.7.0');
+                    assert.equal(out.scripts.test, 'mocha -r should -R spec');
+                    assert.equal(out.caminte.adapter, 'sqlite3');
+                    ['models.js', 'database.js', 'models/relations.js', 'test/tests.js'].forEach(function (file) {
+                        assert.ok(fs.existsSync(path.join(dir, file)), file);
+                    });
+                    assert.equal(require(path.join(dir, 'database.js')).development.driver, 'sqlite3');
+                    Object.keys(entry[1]).forEach(function (key) {
+                        if (!['dependencies', 'devDependencies', 'scripts'].includes(key)) {
+                            assert.deepEqual(out[key], entry[1][key]);
+                        }
+                    });
+                    ['dependencies', 'devDependencies', 'scripts'].forEach(function (section) {
+                        Object.keys(entry[1][section] || {}).forEach(function (key) {
+                            if (section !== 'scripts' || key !== 'test') {
+                                assert.equal(out[section][key], entry[1][section][key], section + '.' + key);
+                            }
+                        });
+                    });
+                });
+            });
+        });
+
         it('scaffolds a project with modern dependencies', function () {
             var dir = makeProject({ 'package.json': MINIMAL_PKG });
             var stubDir = makeNpmStub(dir);

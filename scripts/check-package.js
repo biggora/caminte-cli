@@ -92,11 +92,15 @@ async function check() {
     const project = path.join(consumer, 'project');
     fs.mkdirSync(project);
     fs.writeFileSync(path.join(project, 'package.json'),
-        JSON.stringify({ name: 'cli-consumer', private: true, version: '0.0.0',
-            dependencies: { express: '^4.21.0' } }));
+        JSON.stringify({ name: 'cli-consumer', private: true, version: '0.0.0' }));
+    const original = fs.readFileSync(path.join(project, 'package.json'), 'utf8');
+    node([executable, '--init', '--adapter', 'SQLITE', '--dry-run', '--force'], project);
+    assert.equal(fs.readFileSync(path.join(project, 'package.json'), 'utf8'), original);
+    assert.deepEqual(fs.readdirSync(project), ['package.json']);
     // This disposable project already contains package.json; accept only its initialization.
     node([executable, '--init', '--adapter', 'SQLITE', '--force'], project);
     assert.equal(JSON.parse(fs.readFileSync(path.join(project, 'package.json'))).caminte.adapter, 'sqlite3');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(project, 'package.json'))).scripts.test, 'mocha -r should -R spec');
     assert.equal(require(path.join(project, 'database.js')).development.driver, 'sqlite3');
     node([executable, '--model', 'User', 'name', 'active:bool'], project);
     assert.ok(fs.existsSync(path.join(project, 'models.js')));

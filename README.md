@@ -117,10 +117,11 @@ Run the commands in the directory of the project. `--init` needs a
 `package.json` there (`npm init -y` makes one), and runs `npm install` at the
 end, which `--dry-run` skips.
 
-The current initializer expects a `dependencies` object in package.json.
-Install the application's dependencies first; an otherwise empty file from
-`npm init -y` does not contain that object. Initializing a nonempty directory
-asks for confirmation; use `--force` only when the writes are intended.
+The `dependencies`, `devDependencies` and `scripts` sections are optional:
+the initializer creates missing sections and adds its dependencies and test
+command. Existing application dependencies and unrelated scripts/settings are
+retained. Initializing a nonempty directory asks for confirmation;
+use `--force` only when the writes are intended.
 
 For a new scratch project, the full sequence is:
 
@@ -128,8 +129,8 @@ For a new scratch project, the full sequence is:
 mkdir myproject
 cd myproject
 npm init -y
-npm install express
 caminte --init --adapter sqlite3
+npm install express
 caminte --model User name email active:bool
 ```
 

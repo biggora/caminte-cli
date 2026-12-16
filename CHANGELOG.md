@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fix `--init` for minimal package.json files without dependencies or scripts,
+  preserving dry-run previews without file writes or npm installation.
+
 - Include core adapter capabilities in the registry snapshot, synchronization
   checks and archive tests; retain existing commands and generated APIs.
 

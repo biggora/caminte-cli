@@ -63,7 +63,7 @@ reports, agent instructions and test tooling remain repository-only.
 From a source checkout, run `node scripts/check-package.js`. It installs a
 real archive into a new temporary project, checks documentation and links,
 checks the installed `caminte` command, initializes SQLite scaffolding in
-a project with application dependencies (required by the current initializer), and
+a project with a minimal package.json (including a dry-run preview), and
 loads a generated model for a real database operation. It uses normal npm
 dependencies, not a local core override, and needs network access and a
 working native SQLite installation. CI and publishing run this check.
