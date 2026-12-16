@@ -1,5 +1,7 @@
-[![CI](https://github.com/biggora/caminte-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/biggora/caminte-cli/actions/workflows/ci.yml)
-[![NPM version](https://badge.fury.io/js/caminte-cli.svg)](https://www.npmjs.com/package/caminte-cli)
+[![npm version](https://img.shields.io/npm/v/caminte-cli.svg)](https://www.npmjs.com/package/caminte-cli)
+[![npm downloads](https://img.shields.io/npm/dw/caminte-cli.svg)](https://www.npmjs.com/package/caminte-cli)
+[![CI](https://img.shields.io/github/actions/workflow/status/biggora/caminte-cli/ci.yml?branch=master)](https://github.com/biggora/caminte-cli/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 # CaminteJS CLI
 
 Scaffolding for projects using the [CaminteJS ORM](https://github.com/biggora/caminte):
